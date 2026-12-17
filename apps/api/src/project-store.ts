@@ -771,7 +771,7 @@ export class ProjectStore {
         targetBranch: meta.targetBranch || mr.targetBranch,
         author: meta.author ?? mr.author,
       };
-      mrs[idx] = updated;
+      mrs.splice(idx, 1, updated);
 
       if (meta.author) {
         const devs = (draft.developers ??= dict());
@@ -808,10 +808,10 @@ export class ProjectStore {
 
       const { grade: _old, ...rest } = mr;
       const updated: ProjectMergeRequest = grade ? { ...rest, grade } : rest;
-      mrs[idx] = {
+      mrs.splice(idx, 1, {
         ...updated,
         updatedAt: new Date().toISOString() as IsoTimestamp,
-      };
+      });
       save();
       return mrs[idx];
     });
@@ -827,7 +827,7 @@ export class ProjectStore {
       const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
       const mr = mrs?.[idx];
       if (!mrs || !mr) return undefined;
-      mrs[idx] = { ...mr, aiUsage };
+      mrs.splice(idx, 1, { ...mr, aiUsage });
       save();
       return mrs[idx];
     });

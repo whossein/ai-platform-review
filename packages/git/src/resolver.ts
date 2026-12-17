@@ -1,7 +1,7 @@
-import { parseChangeRequestUrl, baseUrlFromChangeRequestUrl } from "./url.js";
+import { parseChangeRequestUrl } from "./url.js";
 import { GitLabProvider } from "./gitlab.js";
-import { FetchHttpClient } from "./http.js";
-import { trimTrailingSlashes } from "@ai-review/shared";
+import { FetchHttpClient, gitlabBase } from "./http.js";
+
 
 /**
  * Pure function to parse unified diff text into simulated file representations
@@ -67,10 +67,7 @@ export async function resolveDiffInput(
 
   if (ref.provider === "gitlab") {
     const token = env.GITLAB_TOKEN || env.GIT_TOKEN || "";
-    const baseUrl =
-      env.GITLAB_BASE_URL ||
-      baseUrlFromChangeRequestUrl(trimmed) ||
-      "https://gitlab.com";
+    const baseUrl = gitlabBase(trimmed);
     const provider = new GitLabProvider(new FetchHttpClient(fetchImpl), {
       baseUrl,
       token,
@@ -118,9 +115,11 @@ export async function resolveDiffInput(
 
   if (ref.provider === "github") {
     const token = env.GITHUB_TOKEN || env.GIT_TOKEN;
-    const diffUrl = trimmed.endsWith(".diff")
-      ? trimmed
-      : `${trimTrailingSlashes(trimmed)}.diff`;
+    if (new URL(trimmed).origin !== "https://github.com" || !/^\d+$/.test(ref.id)) {
+      throw new Error("Invalid GitHub pull request");
+    }
+    const repo = ref.projectId.split("/").map(part => encodeURIComponent(part)).join("/");
+    const diffUrl = `https://github.com/${repo}/pull/${encodeURIComponent(ref.id)}.diff`;
     const headers: Record<string, string> = {
       "User-Agent": "AI-Review-Platform",
       Accept: "text/plain, application/vnd.github.v3.diff",
@@ -141,7 +140,7 @@ export async function resolveDiffInput(
 
     let metadataHeader = "";
     try {
-      const apiUrl = `https://api.github.com/repos/${ref.projectId}/pulls/${ref.id}`;
+      const apiUrl = `https://api.github.com/repos/${repo}/pulls/${encodeURIComponent(ref.id)}`;
       const apiRes = await fetchImpl(apiUrl, {
         redirect: "error",
         headers: {

@@ -7,7 +7,7 @@ const json = (body: unknown, ok = true) =>
 describe("fetchChangeRequestMeta", () => {
   it("reads the GitLab MR author", async () => {
     const meta = await fetchChangeRequestMeta(
-      "https://gitlab.example.com/g/p/-/merge_requests/7",
+      "https://gitlab.com/g/p/-/merge_requests/7",
       { GITLAB_TOKEN: "t" },
       json({
         title: "Add x",
@@ -36,4 +36,15 @@ describe("fetchChangeRequestMeta", () => {
     expect(await fetchChangeRequestMeta("https://github.com/o/r/pull/3", {}, boom)).toBeUndefined();
     expect(await fetchChangeRequestMeta("not a url", {})).toBeUndefined();
   });
+});
+
+it("rejects a GitLab origin supplied only by the client", async () => {
+  let sent = false;
+  const result = await fetchChangeRequestMeta("https://untrusted.invalid/g/p/-/merge_requests/7",
+    { GITLAB_BASE_URL: "https://untrusted.invalid" }, async () => {
+      sent = true;
+      return new Response();
+    });
+  expect(sent).toBe(false);
+  expect(result).toBeUndefined();
 });

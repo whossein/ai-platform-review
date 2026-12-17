@@ -1,3 +1,4 @@
+import { gitlabBase } from "./http.js";
 import type { MergeRequestAuthor } from "@ai-review/core";
 import { parseChangeRequestUrl, baseUrlFromChangeRequestUrl } from "./url.js";
 
@@ -26,7 +27,7 @@ export async function fetchChangeRequestMeta(
   try {
     if (ref.provider === "gitlab") {
       const token = env.GITLAB_TOKEN || env.GIT_TOKEN || "";
-      const base = env.GITLAB_BASE_URL || origin;
+      const base = gitlabBase(url);
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}`,
         { redirect: "error", headers: token ? { "private-token": token } : {} },
@@ -103,7 +104,7 @@ export async function fetchChangeRequestCommitMessages(
   try {
     if (ref.provider === "gitlab") {
       const token = env.GITLAB_TOKEN || env.GIT_TOKEN || "";
-      const base = env.GITLAB_BASE_URL || origin;
+      const base = gitlabBase(url);
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}/commits?per_page=100`,
         { redirect: "error", headers: token ? { "private-token": token } : {} },

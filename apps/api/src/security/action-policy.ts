@@ -1,11 +1,11 @@
-import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
 import { parseChangeRequestUrl } from "@ai-review/git";
 import type { SafeUser, Project } from "@ai-review/core";
 import type { SecurityContext } from "./security-context.js";
 
 export async function localWriteAllowed(user: SafeUser, root: unknown, env = process.env) {
   if (user.role !== "ADMIN" || typeof root !== "string" || !env.AI_REVIEW_LOCAL_ROOT) return false;
-  return (await realpath(root)) === (await realpath(env.AI_REVIEW_LOCAL_ROOT));
+  return root.length > 0 && resolve(root) === resolve(env.AI_REVIEW_LOCAL_ROOT);
 }
 
 export async function gitActionAllowed(
