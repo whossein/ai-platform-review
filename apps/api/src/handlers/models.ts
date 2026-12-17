@@ -5,7 +5,7 @@
  * the list of available models.
  */
 
-import { hostMatches } from "@ai-review/llm";
+import { fetchLlm, hostMatches } from "@ai-review/llm";
 import { isTrustedEndpoint, stripLlmSecrets } from "./client-env.js";
 
 export interface ModelsRequest {
@@ -141,7 +141,7 @@ export async function modelsHandler(
     }
   }
 
-  const response = await fetch(modelsUrl, { headers });
+  const response = await fetchLlm(modelsUrl, { headers });
   if (!response.ok) {
     throw new Error(`Status ${response.status}: ${await response.text()}`);
   }

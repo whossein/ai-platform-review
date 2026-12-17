@@ -7,3 +7,15 @@ dist
 .env.local
 .env.*.local
 .data
+
+**/.env*
+**/.data
+**/node_modules
+**/.turbo
+**/dist
+**/*.tsbuildinfo
+**/*.key
+**/*.pem
+release
+
+*.enc

@@ -220,7 +220,12 @@ export async function findOrCreateProjectHandler(
     throw error;
   }
 
-  const result = await projectStore.findOrCreateFromUrl(body.url, body.name || undefined);
+  const result = await projectStore.findOrCreateFromUrl(
+    body.url, body.name || undefined,
+    security && currentUser
+      ? project => security.canAccessProject(currentUser, project.id, "project:review")
+      : undefined,
+  );
 
   if (result.created && security && currentUser) {
     try {

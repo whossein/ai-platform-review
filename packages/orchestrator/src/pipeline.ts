@@ -1,4 +1,5 @@
 import type { LLMProvider, Budget, BudgetGuard, AgentRegistry } from "@ai-review/core";
+import { budgetProviders, modelRates, reviewBudget } from "./provider-budget.js";
 import { DefaultContextEngine } from "@ai-review/context-engine";
 import {
   providersFromEnv,
@@ -127,18 +128,15 @@ export async function runReview(
 
   const contextEngine = new DefaultContextEngine();
   const configuredProviders = providersFromEnv(opts.env ?? {});
-  const envProviders = [...(extraProviders ?? []), ...configuredProviders];
+  const budget = opts.budget ?? reviewBudget(opts.env);
+  const envProviders = budgetProviders([...(extraProviders ?? []), ...configuredProviders], budget);
   // providersFromEnv puts the provider chosen in settings first.
   const router = new CheapestFirstRouter(envProviders, {
     defaultProvider: configuredProviders[0]?.id,
   });
   const routingCtx = {
     requiredCapabilities: [],
-    budget: opts.budget ?? {
-      tokenBudget: 1000000,
-      dollarBudget: 100,
-      executionBudgetMs: 100000,
-    },
+    budget,
   };
   const routing = new RoutingLLMClient(envProviders, router, routingCtx);
   const cacheDisabled = opts.env?.["AI_REVIEW_LLM_CACHE"] === "0";
@@ -161,10 +159,7 @@ export async function runReview(
     for (const m of provider.models()) {
       // Same model on two providers: the earlier one is tried first.
       if (pricing.has(m.id)) continue;
-      pricing.set(m.id, {
-        inputCostPer1M: m.inputCostPer1M,
-        outputCostPer1M: m.outputCostPer1M,
-      });
+      pricing.set(m.id, modelRates(m));
     }
   }
 

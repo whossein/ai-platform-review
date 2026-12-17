@@ -141,7 +141,7 @@ async function fetchRawFile(ctx: GitLabCtx, file: string): Promise<string> {
   const url =
     `${ctx.baseUrl}/api/v4/projects/${project}/repository/files/` +
     `${encodeURIComponent(filePath(file))}/raw?ref=${encodeURIComponent(ctx.sourceBranch)}`;
-  const res = await fetch(url, { headers: { "private-token": ctx.token } });
+  const res = await fetch(url, { redirect: "error", headers: { "private-token": ctx.token } });
   if (!res.ok) {
     throw new Error(`Could not read ${file} from branch ${ctx.sourceBranch} (HTTP ${res.status})`);
   }
@@ -408,6 +408,7 @@ export async function commitSuggestionHandler(
 
   const project = encodeURIComponent(ctx.ref.projectId);
   const res = await fetch(`${ctx.baseUrl}/api/v4/projects/${project}/repository/commits`, {
+    redirect: "error",
     method: "POST",
     headers: { "private-token": ctx.token, "content-type": "application/json" },
     body: JSON.stringify({

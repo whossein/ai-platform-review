@@ -1,3 +1,4 @@
+import { accountStorage } from "./account-storage.js";
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { SafeUser } from "@ai-review/core";
 import {
@@ -70,8 +71,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
     };
 
+    const handleSessionChange = (event: StorageEvent) => {
+      if (event.key === "ai_review_session_token" || event.key === null) window.location.reload();
+    };
+    window.addEventListener("storage", handleSessionChange);
     window.addEventListener("ai-review-auth-unauthorized", handleUnauthorized);
     return () => {
+      window.removeEventListener("storage", handleSessionChange);
       window.removeEventListener("ai-review-auth-unauthorized", handleUnauthorized);
     };
   }, [initAuth]);
@@ -129,7 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshUser,
       }}
     >
-      {children}
+      <React.Fragment key={user?.id ?? "signed-out"}>{children}</React.Fragment>
     </AuthContext.Provider>
   );
 }
@@ -140,4 +146,9 @@ export function useAuth(): AuthContextValue {
     throw new Error("useAuth must be used within an AuthProvider");
   }
   return ctx;
+}
+
+export function useAccountStorage() {
+  const id = useAuth().user?.id;
+  return React.useMemo(() => accountStorage(id), [id]);
 }

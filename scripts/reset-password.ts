@@ -9,6 +9,8 @@
  */
 import { SecurityContext } from "../apps/api/src/security/index.js";
 
+if (process.env.AI_REVIEW_DATABASE_URL) throw new Error("Password reset only supports file storage");
+
 const [email, newPassword] = process.argv.slice(2);
 const security = new SecurityContext("./.data");
 

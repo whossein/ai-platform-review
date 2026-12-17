@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI Code Review Platform | Self-hosted multi-agent code review</title>
-  <meta name="description" content="Self-hosted, multi-agent AI code review for GitLab merge requests, GitHub pull requests and diffs. 35 free rules, 14 specialist reviewers, any LLM provider, hard budgets.">
+  <meta name="description" content="Self-hosted, multi-agent AI code review for GitLab merge requests, GitHub pull requests and diffs. 35 free rules, 14 specialist reviewers, any LLM provider, per-review budgets.">
   <meta property="og:title" content="AI Code Review Platform">
-  <meta property="og:description" content="Self-hosted multi-agent AI code review. Free rules first, specialist AI reviewers second, hard budget always.">
+  <meta property="og:description" content="Self-hosted multi-agent AI code review. Free rules first, specialist AI reviewers second, configurable review budgets.">
   <meta property="og:image" content="https://whossein.github.io/ai-platform-review/assets/review.png">
   <meta property="og:type" content="website">
   <meta name="color-scheme" content="light dark">
@@ -82,7 +82,7 @@
     <section class="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-14 md:pt-20 lg:grid-cols-[1fr_1.15fr]">
       <div class="reveal">
         <h1 class="text-4xl font-semibold leading-[1.1] tracking-tight md:text-5xl">Your AI review team, on your own server.</h1>
-        <p class="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted">Free rules catch the obvious. Specialist AI reviewers handle the rest. Any LLM provider, with a hard budget per review.</p>
+        <p class="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted">Free rules catch the obvious. Specialist AI reviewers handle the rest. Choose approved providers and set a budget per review.</p>
         <div class="mt-8 flex flex-wrap gap-3">
           <a href="#quickstart" class="inline-flex items-center gap-2 rounded-lg bg-accent-strong px-5 py-3 font-medium text-accent-fg transition hover:opacity-90 active:scale-[0.98]">Get started<i class="ph ph-arrow-right"></i></a>
           <a href="#architecture" class="inline-flex items-center rounded-lg border border-line px-5 py-3 font-medium transition hover:border-muted active:scale-[0.98]">How it works</a>
@@ -117,10 +117,10 @@
         <h2 class="text-3xl font-semibold tracking-tight md:text-4xl">Cheap checks first. AI only where it counts.</h2>
         <ol class="mt-8 space-y-6">
           <li class="flex gap-4"><i class="ph ph-magnifying-glass mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Context</p><p class="text-muted">Reads the diff, your project index and guidelines.</p></div></li>
-          <li class="flex gap-4"><i class="ph ph-lightning mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Rules</p><p class="text-muted">35 deterministic checks run first. No tokens spent.</p></div></li>
+          <li class="flex gap-4"><i class="ph ph-lightning mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Rules</p><p class="text-muted">33 default code checks and 2 optional MR checks use no AI tokens.</p></div></li>
           <li class="flex gap-4"><i class="ph ph-users-three mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Specialists</p><p class="text-muted">Only the reviewers that match your files run, in parallel.</p></div></li>
           <li class="flex gap-4"><i class="ph ph-scales mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Critic and judge</p><p class="text-muted">Duplicates are merged and low-confidence findings dropped.</p></div></li>
-          <li class="flex gap-4"><i class="ph ph-chat-centered-text mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Report</p><p class="text-muted">Markdown, JSON, or inline comments on the merge request.</p></div></li>
+          <li class="flex gap-4"><i class="ph ph-chat-centered-text mt-0.5 text-xl text-accent"></i><div><p class="font-medium">Report</p><p class="text-muted">Markdown or JSON. Administrators can publish comments, approve changes or commit suggestions when each action is enabled on the server.</p></div></li>
         </ol>
       </div>
     </section>
@@ -158,8 +158,8 @@
 
           <article class="reveal rounded-2xl border border-line bg-panel p-7 md:col-span-2">
             <i class="ph ph-coins text-2xl text-accent"></i>
-            <h3 class="mt-4 text-xl font-semibold">Any model, hard budget</h3>
-            <p class="mt-2 text-muted">Token, dollar and time caps per review. The router picks the cheapest model that can do the job and caches the rest. Use several providers at once: a failing one hands the call to the next, and rate limits are waited out instead of failing the review.</p>
+            <h3 class="mt-4 text-xl font-semibold">Budget checks for every provider</h3>
+            <p class="mt-2 text-muted">Each attempt checks the remaining time, tokens and estimated cost, including fallback calls. Set payment limits with your provider.</p>
           </article>
 
           <article id="user-access-control" class="dots reveal rounded-2xl border border-line bg-panel p-7 md:col-span-4">
@@ -213,7 +213,13 @@ npm install && npm run dev</code></pre>
         </div>
       </div>
     </section>
+    <p class="mx-auto max-w-6xl px-5 pb-8 text-sm leading-loose text-muted">Each account has separate browser drafts and history. The UI shows permitted write actions. Admins can monitor review activity and limit concurrency. Each file is updated atomically. See the README for Docker storage and backup recovery. Only approved AI destinations are allowed. Local writes are off by default. See the README for server access settings.</p>
   </main>
+
+  <section class="mx-auto max-w-5xl px-6 py-12">
+    <h2 class="text-2xl font-bold">Team pilot</h2>
+    <p class="mt-4 leading-8 text-muted">Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups.</p>
+  </section>
 
   <footer class="border-t border-line">
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-muted md:flex-row md:items-center md:justify-between">
@@ -280,10 +286,10 @@ npm install && npm run dev</code></pre>
         <h2 class="text-3xl font-bold leading-snug md:text-4xl">اول چک‌های ارزون، هوش مصنوعی فقط جایی که لازمه.</h2>
         <ol class="mt-8 space-y-6">
           <li class="flex gap-4"><i class="ph ph-magnifying-glass mt-1 text-xl text-accent"></i><div><p class="font-medium">شناخت کد</p><p class="text-muted">Diff، ساختار پروژه و راهنمای تیمت رو می‌خونه.</p></div></li>
-          <li class="flex gap-4"><i class="ph ph-lightning mt-1 text-xl text-accent"></i><div><p class="font-medium">قانون‌ها</p><p class="text-muted">۳۵ تا چک ثابت اول اجرا می‌شن. هیچ توکنی خرج نمی‌شه.</p></div></li>
+          <li class="flex gap-4"><i class="ph ph-lightning mt-1 text-xl text-accent"></i><div><p class="font-medium">قانون‌ها</p><p class="text-muted">۳۳ قانون پیش‌فرض و ۲ بررسی اختیاری برای MR داریم. هیچ توکنی خرج نمی‌شه.</p></div></li>
           <li class="flex gap-4"><i class="ph ph-users-three mt-1 text-xl text-accent"></i><div><p class="font-medium">ریویوکننده‌ها</p><p class="text-muted">فقط اونایی که به فایل‌هات ربط دارن، هم‌زمان کار می‌کنن.</p></div></li>
           <li class="flex gap-4"><i class="ph ph-scales mt-1 text-xl text-accent"></i><div><p class="font-medium">منتقد و داور</p><p class="text-muted">تکراری‌ها یکی می‌شن و موردهای نامطمئن کنار می‌رن.</p></div></li>
-          <li class="flex gap-4"><i class="ph ph-chat-centered-text mt-1 text-xl text-accent"></i><div><p class="font-medium">گزارش</p><p class="text-muted">به‌شکل Markdown، ‏JSON یا کامنت مستقیم روی MR.</p></div></li>
+          <li class="flex gap-4"><i class="ph ph-chat-centered-text mt-1 text-xl text-accent"></i><div><p class="font-medium">گزارش</p><p class="text-muted">گزارش رو به شکل Markdown یا JSON بگیر. مدیر فقط وقتی می‌تونه کامنت بذاره، تغییر رو تأیید کنه یا کامیت بزنه که مجوز همون کار روی سرور فعال باشه.</p></div></li>
         </ol>
       </div>
     </section>
@@ -320,8 +326,8 @@ npm install && npm run dev</code></pre>
 
           <article class="reveal rounded-2xl border border-line bg-panel p-7 md:col-span-2">
             <i class="ph ph-coins text-2xl text-accent"></i>
-            <h3 class="mt-4 text-xl font-bold">هر مدلی، با سقف هزینه</h3>
-            <p class="mt-2 leading-loose text-muted">برای هر ریویو سقف توکن، دلار و زمان می‌ذاری. خودش ارزون‌ترین مدلی رو که از پس کار برمیاد انتخاب می‌کنه. می‌تونی چندتا سرویس داشته باشی؛ اگه یکی خطا بده، کار می‌ره سراغ بعدی.</p>
+            <h3 class="mt-4 text-xl font-bold">بررسی بودجه برای هر سرویس</h3>
+            <p class="mt-2 leading-loose text-muted">قبل از هر درخواست، حتی موقع تغییر سرویس، زمان و توکن باقی‌مونده و هزینه‌ی تخمینی بررسی می‌شن. سقف پرداخت رو توی خود سرویس هم تنظیم کن.</p>
           </article>
 
           <article class="dots reveal rounded-2xl border border-line bg-panel p-7 md:col-span-4">
@@ -372,7 +378,13 @@ npm install && npm run dev</code></pre>
         </div>
       </div>
     </section>
+    <p class="mx-auto max-w-6xl px-5 pb-8 text-sm leading-loose text-muted">پیش‌نویس و تاریخچه‌ی هر حساب جداست. فقط دکمه‌های مجاز رو می‌بینی. مدیر می‌تونه تعداد ریویوهای هم‌زمان رو محدود کنه و آمارشون رو ببینه. تغییر هر فایل بعد از ذخیره‌ی موفق دیده می‌شه. راهنمای Docker و بازیابی بکاپ توی README هست. سرور فقط به سرویس‌های هوش مصنوعی مجاز وصل می‌شه. نوشتن روی فایل‌های محلی پیش‌فرض خاموشه. برای راه‌اندازی، تنظیمات دسترسی در README رو ببین.</p>
   </main>
+
+  <section class="mx-auto max-w-5xl px-6 py-12">
+    <h2 class="text-2xl font-bold">اجرای آزمایشی برای تیم</h2>
+    <p class="mt-4 leading-8 text-muted">بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری.</p>
+  </section>
 
   <footer class="border-t border-line">
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-muted md:flex-row md:items-center md:justify-between">

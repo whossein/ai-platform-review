@@ -29,6 +29,7 @@ import type {
   ProviderId,
 } from "@ai-review/core";
 import { hostMatches, resolveProviderPreset } from "./provider-catalog.js";
+import { fetchLlm } from "./destination.js";
 import { rateLimitWaitMs } from "./rate-limit.js";
 import { trimTrailingSlashes } from "@ai-review/shared";
 
@@ -131,7 +132,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     if (opts.apiKey) this.apiKey = opts.apiKey.trim();
     if (opts.customAuthHeaderName) this.customAuthHeaderName = opts.customAuthHeaderName.trim();
     if (opts.customAuthHeaderPrefix) this.customAuthHeaderPrefix = opts.customAuthHeaderPrefix;
-    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.fetchImpl = opts.fetchImpl ?? fetchLlm;
     this.descriptors = opts.models.map((m) => ({
       id: m.id as ModelId,
       provider: this.id,
@@ -229,7 +230,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     let signal: AbortSignal | undefined;
     try {
       if (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) {
-        signal = AbortSignal.timeout(240_000); // 4 minutes timeout per individual agent query
+        signal = AbortSignal.timeout(Math.min(240_000, request.timeoutMs ?? 240_000));
       }
     } catch {
       // signal timeout not supported
@@ -248,12 +249,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
         cause?.name === "TimeoutError" ||
         cause?.message?.includes("timeout") ||
         cause?.message?.includes("aborted");
-      const hint = isTimeout ? " (Request timed out after 240s)" : "";
+      const hint = isTimeout ? " (Request timed out)" : "";
       return {
         ok: false,
         error: llmError(
           "llm.request_failed",
-          `LLM request to "${targetEndpoint}" failed${hint}: ${cause?.message || String(cause)}`,
+          `LLM request to configured provider failed${hint}: ${cause?.message || String(cause)}`,
           cause,
         ),
       };
@@ -327,7 +328,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         error: {
           ...llmError(
             "llm.http_error",
-            `LLM API (${targetEndpoint}) returned HTTP ${res.status}${authHint}: ${text.slice(0, 300)}`,
+            `LLM API (configured provider) returned HTTP ${res.status}${authHint}: ${text.slice(0, 300)}`,
           ),
           details: {
             status: res.status,

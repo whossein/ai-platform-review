@@ -81,7 +81,7 @@ export async function resolveDiffInput(
       try {
         const listUrl = `${baseUrl}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests?state=opened&per_page=1&order_by=updated_at`;
         const headers: Record<string, string> = token ? { "private-token": token } : {};
-        const listRes = await fetchImpl(listUrl, { headers });
+        const listRes = await fetchImpl(listUrl, { redirect: "error", headers });
         if (listRes.ok) {
           const mrs = (await listRes.json()) as any[];
           if (mrs && mrs.length > 0 && mrs[0].iid) {
@@ -128,7 +128,7 @@ export async function resolveDiffInput(
     if (token) {
       headers["Authorization"] = `token ${token}`;
     }
-    const response = await fetchImpl(diffUrl, { headers });
+    const response = await fetchImpl(diffUrl, { redirect: "error", headers });
     if (!response.ok) {
       throw new Error(
         `Failed to fetch GitHub PR diff (HTTP ${response.status})${!token ? " - if private, please configure GITHUB_TOKEN in Settings" : ""}`,
@@ -143,6 +143,7 @@ export async function resolveDiffInput(
     try {
       const apiUrl = `https://api.github.com/repos/${ref.projectId}/pulls/${ref.id}`;
       const apiRes = await fetchImpl(apiUrl, {
+        redirect: "error",
         headers: {
           "User-Agent": "AI-Review-Platform",
           Accept: "application/vnd.github.v3+json",

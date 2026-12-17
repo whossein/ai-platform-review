@@ -1,6 +1,6 @@
 # 🤖 AI Code Review Platform
 
-> Self-hosted, multi-agent AI code review for GitLab merge requests, GitHub pull requests and raw diffs. Bring any LLM provider and keep every review under a hard budget.
+> Self-hosted, multi-agent AI code review for GitLab merge requests, GitHub pull requests and raw diffs. Choose approved AI providers and set a budget per review.
 >
 > ریویوی کد با هوش مصنوعی برای MRهای گیت‌لب، PRهای گیت‌هاب و Diffها؛ روی سرور خودت، با هر سرویس هوش مصنوعی که دوست داری و با سقف هزینه‌ای که خودت تعیین می‌کنی.
 
@@ -12,6 +12,10 @@
 
 ## 🇬🇧 English
 
+### Team pilot
+
+Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups. [Setup and recovery](docs/team-pilot.md)
+
 ### What it does
 
 Paste a diff or an MR/PR link. The platform runs free deterministic checks first, then sends the change only to the specialist AI reviewers that match the files you touched. A critic merges duplicate findings, a judge keeps the confident ones, and you get a report you can publish back to the merge request as inline comments.
@@ -20,15 +24,15 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 
 **Review pipeline**
 - 🤖 **14 specialist reviewers:** React, Next.js, React Native, Angular, Vue, TypeScript, .NET/C#, Python, Android, iOS, Security, Performance, general code quality, and contributing/governance.
-- ⚡ **35 built-in rules that cost nothing.** They run before any AI call and only on added lines: hardcoded secrets, SQL injection, wildcard CORS, disabled TLS checks, `eval`, `child_process.exec` with a built-up command, prompt-injection attempts, plus language rules for Python, Java, C#, PHP, Go, Kotlin, Swift, shell and Dockerfiles. Tick **Rules only (no AI)** for an instant, free review. Rule messages follow the comment language (English or Persian).
+- ⚡ **33 default code checks and 2 optional MR checks.** Enable the two metadata checks with `AI_REVIEW_GOVERNANCE_RULES=1`. The default checks run before AI on added lines, including hardcoded secrets, SQL injection, wildcard CORS, disabled TLS checks, `eval`, `child_process.exec` with a built-up command, prompt-injection attempts, plus language rules for Python, Java, C#, PHP, Go, Kotlin, Swift, shell and Dockerfiles. Tick **Rules only (no AI)** for an instant, free review. Rule messages follow the comment language (English or Persian).
 - 🎯 **Smart routing:** a planner reads the changed files and wakes only the relevant specialists.
 - 🛡️ **Hardened prompts:** the diff is treated as data, never as instructions. Docs changed in the MR (`AGENTS.md`, `.cursorrules`…) are reviewed, not obeyed, and injection attempts are reported as critical findings.
 - 🧹 **One defect, one finding:** the critic merges reports of the same problem from different specialists. Optionally (`AI_REVIEW_LLM_DEDUP=1`) one cheap AI call also merges same-line findings that are worded differently.
 - 🧠 **Index-aware context:** each project keeps a per-branch structural index (exports, imports, dependants), so reviewers see which untouched files a change can break.
 
 **Inputs and outputs**
-- 📥 Review a raw diff, a GitLab MR or GitHub PR URL, a ZIP, a local path, or a repository.
-- 💬 Publish accepted findings to GitLab MRs or GitHub PRs as inline comments plus a summary (set `GITHUB_TOKEN` / `GITLAB_TOKEN` in Settings).
+- 📥 Review a raw diff, a GitLab MR or a GitHub PR URL. ZIP, local folder and repository clone inputs are not implemented in the web review flow.
+- 💬 With publishing enabled, administrators can publish accepted findings to GitLab MRs or GitHub PRs as inline comments plus a summary (set `GITHUB_TOKEN` / `GITLAB_TOKEN` in Settings).
 - 🩹 **AI sample fix:** ask for a corrected snippet on a finding and, for GitLab MRs, commit it to the source branch after confirmation.
 - 🔎 **Project scan:** run the built-in rules over every file of a branch and get a filterable report.
 
@@ -42,7 +46,7 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 **Cost control**
 - 🔌 **Any LLM provider:** Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, Azure OpenAI, Avalai, Ollama (local), or any OpenAI-compatible gateway. With no key configured it falls back to an offline mock.
 - 🔀 **Several providers at once:** each specialist asks for a model tier (`cheap`, `mid`, `premium`), the active default is honored, and a failing provider hands the call to the next one. On HTTP 429 the review waits and retries instead of failing.
-- 💰 **Hard budgets** on tokens, dollars and wall-clock time per review, with cheapest-capable model routing, provider prompt caching and a response cache. Models missing from the price table are charged at a cautious fallback rate and the cost is marked as estimated. The cost estimate leaves out specialists a project switched off.
+- 💰 **Review budgets** on tokens, dollars and wall-clock time per review, with cheapest-capable model routing, provider prompt caching and a response cache. Models missing from the price table are charged at a cautious fallback rate and the cost is marked as estimated. The cost estimate leaves out specialists a project switched off.
 
 **Also included**
 - 🖥️ Electron desktop app.
@@ -83,6 +87,12 @@ Forgot the admin password? Stop the server and run `npm run reset-password -- <e
 
 ### Configuration
 
+**Server access policy.** Before enabling real AI reviews, set `AI_REVIEW_LLM_ALLOWED_ORIGINS` on the server to a comma-separated list of approved origins, including fallback providers (e.g. `https://api.openai.com,http://localhost:11434`). If omitted, only the origin of the server's `AI_REVIEW_LLM_BASE_URL` is allowed. Without either setting, real LLM calls and model discovery are blocked. Redirects are rejected. Use HTTPS for remote providers.
+
+Git writes are off by default. For registered projects only system administrators can publish (`AI_REVIEW_ALLOW_PUBLISH=true`) or commit suggestions (`AI_REVIEW_ALLOW_COMMIT=true`). Approval also requires `AI_REVIEW_ALLOW_APPROVE=true` and an explicit `approveWhenClean: true` request. Personal tokens are scoped to the configured `GITLAB_BASE_URL` or `GITHUB_BASE_URL` (default GitLab.com or GitHub.com). Configure self-hosted origins on the server.
+
+For a single-user installation only, setting `AI_REVIEW_LOCAL_ROOT` to one repository directory enables administrator-only local writes and binds the API to loopback. Leave it unset on shared servers. Keep the original encryption key safe. Startup fails if existing credentials cannot be decrypted. Restore the matching key and data together.
+
 | Variable | Purpose | Default |
 | :--- | :--- | :--- |
 | `AI_REVIEW_LLM_PROVIDER` | `openai`, `anthropic`, `gemini`, `openrouter`, `deepseek`, `azure`, `avalai`, `ollama`, `custom`, or `mock` | `openai` |
@@ -101,7 +111,13 @@ Forgot the admin password? Stop the server and run `npm run reset-password -- <e
 | `CREDENTIAL_ENCRYPTION_KEY` | Key for encrypting stored Git tokens. **Set this in production**; otherwise a key is generated in `.data/security.key`. | generated |
 | `PORT` | Server port | `4000` |
 
-All runtime data (users, projects, encrypted tokens, review memory) lives in `./.data/`. Back it up, and keep `security.key` with it.
+### Operating a team pilot
+
+- The web app shows write actions according to server permissions. Browser settings, drafts and history are scoped by account. Old unscoped entries stay on the device and are not automatically imported. Re-enter settings after upgrading. Use separate browser profiles on shared machines.
+- `AI_REVIEW_MAX_ACTIVE_REVIEWS` defaults to 8 per process. Excess reviews receive HTTP 429 with a five-second retry hint. Admins can read aggregate counters at `GET /api/admin/review-metrics`. They reset on restart.
+- Each routed review attempt reserves input and output costs before sending, including fallbacks. The default completion limit is 4,096 tokens, reduced for remaining budget. The preview uses client price quotes. Execution uses server rates or provider defaults and can differ from the preview. Estimates depend on model rates, tokenization and reported usage. Set billing limits with the provider for a guaranteed spending ceiling.
+- Run one server per data directory. Each store publishes a change after a successful file replacement. Cross-file operations are not transactional. Docker runs as the node user. Mount a writable volume at `/app/.data` and check `/api/health`.
+- For a cold backup stop the service, copy the entire `.data` directory with permissions preserved and secure the matching encryption key. Protect backups as sensitive data. Restore into a separate empty directory with the same key, start in isolation and verify users, permissions, history, credentials and audit logs before switching over. The team E2E test rehearses this with synthetic data.
 
 ### Scripts
 
@@ -153,6 +169,10 @@ main.cjs             Electron main process
 
 ## 🇮🇷 فارسی
 
+### اجرای آزمایشی برای تیم
+
+بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری. [راهنمای راه‌اندازی و بازیابی](docs/team-pilot.md)
+
 ### این پروژه چیه؟
 
 یه ابزار ریویوی کد با هوش مصنوعیه که روی سرور خودت اجرا می‌شه. یه Diff یا لینک MR/PR بهش می‌دی؛ اول خودش با چندتا قانون ساده و رایگان کد رو چک می‌کنه، بعد فقط ریویوکننده‌هایی رو صدا می‌زنه که به فایل‌های تغییرکرده‌ت ربط دارن. آخرش یافته‌های تکراری رو یکی می‌کنه، موردهای مطمئن رو نگه می‌داره و یه گزارش تمیز تحویلت می‌ده که می‌تونی مستقیم به‌شکل کامنت روی MR بذاری.
@@ -161,15 +181,15 @@ main.cjs             Electron main process
 
 **ریویو**
 - 🤖 **۱۴ تا ریویوکننده‌ی متخصص** داره: برای React، Next.js، React Native، Angular، Vue، TypeScript، ‏.NET/C#‏، Python، Android، iOS، امنیت، پرفورمنس، کیفیت کلی کد و قوانین تیم.
-- ⚡ **۳۵ تا قانون رایگان** قبل از هوش مصنوعی اجرا می‌شن و فقط خط‌های جدید رو می‌بینن؛ مثلاً کلید API لو رفته، SQL Injection، ‏`eval`، یا کامنتی که بخواد هوش مصنوعی رو گول بزنه. اگه فقط همینا رو می‌خوای، تیک **Rules only (no AI)** رو بزن: فوریه و هیچ هزینه‌ای نداره. پیام این قانون‌ها هم مثل کامنت‌ها فارسی یا انگلیسیه.
+- ⚡ **۳۳ قانون پیش‌فرض** قبل از هوش مصنوعی اجرا می‌شن. برای دو بررسی اضافه روی اسم برنچ و عنوان MR، گزینه‌ی `AI_REVIEW_GOVERNANCE_RULES=1` رو فعال کن. قانون‌های پیش‌فرض فقط خط‌های جدید رو می‌بینن؛ مثلاً کلید API لو رفته، SQL Injection، ‏`eval`، یا کامنتی که بخواد هوش مصنوعی رو گول بزنه. اگه فقط همینا رو می‌خوای، تیک **Rules only (no AI)** رو بزن: فوریه و هیچ هزینه‌ای نداره. پیام این قانون‌ها هم مثل کامنت‌ها فارسی یا انگلیسیه.
 - 🎯 فقط ریویوکننده‌هایی که لازمن صدا زده می‌شن، پس هم سریع‌تره هم ارزون‌تر.
 - 🛡️ اگه کسی توی کد یا مستندات MR بخواد به هوش مصنوعی دستور بده، اون دستور اجرا نمی‌شه و به‌عنوان یه مشکل جدی گزارش می‌شه.
 - 🧹 اگه چندتا ریویوکننده یه مشکل رو گزارش کنن، یه بار نشونت می‌ده. اگه `AI_REVIEW_LLM_DEDUP=1` رو بذاری، یه درخواست ارزون به هوش مصنوعی هم یافته‌هایی رو که توی یه خط هستن ولی جور دیگه نوشته شدن یکی می‌کنه.
 - 🧠 ساختار پروژه‌ت رو می‌شناسه (کدوم فایل کدوم رو import کرده)، پس می‌فهمه تغییرت ممکنه کدوم فایل‌های دیگه رو خراب کنه.
 
 **ورودی و خروجی**
-- 📥 می‌تونی Diff، لینک MR گیت‌لب، لینک PR گیت‌هاب، فایل ZIP، یه پوشه روی سیستمت یا یه مخزن بهش بدی.
-- 💬 یافته‌هایی که تأیید کردی رو مستقیم روی MR گیت‌لب یا PR گیت‌هاب کامنت می‌کنه. فقط کافیه توکن گیت‌هاب یا گیت‌لب رو توی تنظیمات بذاری.
+- 📥 می‌تونی Diff، لینک MR گیت‌لب یا لینک PR گیت‌هاب بدی. ریویوی فایل ZIP، پوشه و کلون مخزن هنوز توی نسخه‌ی وب آماده نیست.
+- 💬 یافته‌هایی که تأیید کردی رو مستقیم روی MR گیت‌لب یا PR گیت‌هاب کامنت می‌کنه. مدیر سیستم باید انتشار رو روی سرور فعال کنه.
 - 🩹 برای هر یافته می‌تونی ازش بخوای یه نسخه‌ی اصلاح‌شده‌ی کد پیشنهاد بده و اگه خواستی، با تأیید خودت مستقیم روی برنچ MR کامیتش کنه.
 - 🔎 می‌تونی کل یه برنچ رو با همون قانون‌های رایگان اسکن کنی.
 
@@ -186,6 +206,22 @@ main.cjs             Electron main process
 - 💰 برای هر ریویو سقف توکن، دلار و زمان می‌ذاری و خودش ارزون‌ترین مدلی رو انتخاب می‌کنه که از پس کار برمیاد. اگه قیمت یه مدل معلوم نباشه، با یه نرخ محتاطانه حساب می‌شه و هزینه «تخمینی» نوشته می‌شه.
 
 تغییرات هر نسخه توی [GitHub Releases](https://github.com/whossein/ai-platform-review/releases) هست (تاریخچه‌ی قدیمی‌تر توی [CHANGELOG.md](CHANGELOG.md)).
+
+### دسترسی‌ها و تنظیمات سرور
+
+برای استفاده از مدل واقعی، آدرس سرویس‌های مجاز و مدل‌های جایگزین رو توی `AI_REVIEW_LLM_ALLOWED_ORIGINS` روی سرور بذار و با کاما جدا کن. مثلاً `https://api.openai.com,http://localhost:11434`. اگه این گزینه رو نذاری، فقط مبدأ `AI_REVIEW_LLM_BASE_URL` سرور مجازه. اگه هیچ‌کدوم تنظیم نشده باشه، تماس با مدل واقعی و گرفتن لیست مدل‌ها بسته می‌مونه. تغییر مسیر هم مجاز نیست.
+
+برای پروژه‌های ثبت‌شده، فقط مدیر سیستم می‌تونه کامنت منتشر کنه یا پیشنهاد رو کامیت کنه. این دو کار پیش‌فرض خاموشن. برای فعال کردنشون به‌ترتیب `AI_REVIEW_ALLOW_PUBLISH=true` و `AI_REVIEW_ALLOW_COMMIT=true` رو روی سرور بذار. تأیید خودکار علاوه بر مجوز انتشار، به `AI_REVIEW_ALLOW_APPROVE=true` و درخواست صریح `approveWhenClean: true` نیاز داره. برای گیت داخلی، آدرس `GITLAB_BASE_URL` یا `GITHUB_BASE_URL` رو روی سرور تنظیم کن تا توکن شخصی فقط به همون مبدأ بره.
+
+فقط روی سیستم شخصی، مسیر یک مخزن رو توی `AI_REVIEW_LOCAL_ROOT` بذار. این کار نوشتن محلی رو برای مدیر باز می‌کنه و سرور فقط روی همین کامپیوتر گوش می‌ده. اگه برنامه نتونه توکن‌ها رو با کلید فعلی باز کنه، بالا نمیاد. کلید اصلی و بکاپ داده‌ها رو با هم بازیابی کن.
+
+### اجرای آزمایشی برای تیم
+
+- دکمه‌های نوشتن با دسترسی حساب هماهنگن. تنظیمات، پیش‌نویس و تاریخچه‌ی هر حساب توی مرورگر جداست. داده‌های قدیمی سر جاشون می‌مونن و خودکار وارد حساب نمی‌شن. بعد از ارتقا، تنظیمات رو دوباره وارد کن. روی کامپیوتر مشترک برای هر نفر پروفایل مرورگر جدا بساز.
+- هر سرور پیش‌فرض ۸ ریویوی هم‌زمان می‌پذیره. با `AI_REVIEW_MAX_ACTIVE_REVIEWS` عوضش کن. اگه ظرفیت پر شد، ۵ ثانیه بعد دوباره امتحان کن. مدیر می‌تونه آمار رو از `GET /api/admin/review-metrics` بگیره. آمار با ری‌استارت صفر می‌شه.
+- قبل از هر درخواست ریویو، حتی موقع رفتن سراغ سرویس جایگزین، هزینه‌ی ورودی و خروجی تخمین زده می‌شه. سقف پیش‌فرض جواب ۴۰۹۶ توکنه و با بودجه‌ی باقی‌مونده کم می‌شه. پیش‌نمایش از قیمت‌های مرورگر استفاده می‌کنه. موقع اجرا نرخ سرور یا نرخ پیش‌فرض سرویس ملاکه، پس هزینه می‌تونه فرق کنه. برای سقف قطعی پرداخت، محدودیت رو توی خود سرویس هوش مصنوعی هم بذار.
+- برای هر پوشه‌ی داده یک سرور اجرا کن. تغییر هر فایل بعد از ذخیره‌ی موفق دیده می‌شه. چند فایل با هم یک تراکنش نیستن. توی Docker مسیر `/app/.data` باید برای کاربر `node` قابل نوشتن باشه. وضعیت سرویس رو از `/api/health` ببین.
+- برای بکاپ، سرور رو متوقف کن و کل پوشه‌ی `.data` رو با مجوزهای فایل‌ها کپی کن. کلید رمزنگاری اصلی و بکاپ رو امن نگه دار. برای بازیابی، داده‌ها رو با همون کلید توی پوشه‌ی خالی و محیط جدا بالا بیار. قبل از استفاده، حساب‌ها، دسترسی‌ها، تاریخچه، توکن‌ها و لاگ‌ها رو چک کن.
 
 ### چطوری راهش بندازم؟
 

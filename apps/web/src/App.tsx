@@ -8,6 +8,8 @@ import {
   Menu,
   X,
   Activity,
+  ListTodo,
+  ChartNoAxesCombined,
   FolderGit2,
   Users,
   ShieldCheck,
@@ -24,6 +26,8 @@ import { HowItWorksView } from "./HowItWorksView.js";
 import { ProjectsView } from "./ProjectsView.js";
 import { UsersView } from "./UsersView.js";
 import { ProfileView } from "./ProfileView.js";
+import { ReviewQueueView } from "./ReviewQueueView.js";
+import { TeamMetricsView } from "./TeamMetricsView.js";
 import { AuditLogsView } from "./AuditLogsView.js";
 import { LoginView } from "./LoginView.js";
 import { SetupView } from "./SetupView.js";
@@ -89,9 +93,11 @@ export function App(): React.JSX.Element {
   const tabs = [
     { id: "howitworks", label: "How It Works", icon: Activity },
     { id: "review", label: "Code Review", icon: Code },
+    { id: "review-queue", label: "Review Queue", icon: ListTodo },
     { id: "projects", label: "Projects", icon: FolderGit2 },
     ...(isAdmin
       ? [
+          { id: "team-metrics", label: "Team Metrics", icon: ChartNoAxesCombined },
           { id: "users", label: "Users & RBAC", icon: Users },
           { id: "audit", label: "Audit Logs", icon: ShieldCheck },
         ]
@@ -273,6 +279,7 @@ export function App(): React.JSX.Element {
             onNavigateToProjects={handleNavigateToProjects}
           />
         )}
+        {activeTab === "review-queue" && <ReviewQueueView />}
         {activeTab === "projects" && (
           <ProjectsView
             initialProjectId={selectedProjectId}
@@ -285,6 +292,7 @@ export function App(): React.JSX.Element {
             onNavigateToReview={handleNavigateToReview}
           />
         )}
+        {activeTab === "team-metrics" && (isAdmin ? <TeamMetricsView /> : <div className="auth-card"><h2>Access denied</h2><p>Administrator access is required.</p></div>)}
         {activeTab === "users" && (
           isAdmin ? (
             <UsersView />

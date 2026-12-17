@@ -56,6 +56,7 @@ describe("project index handlers", () => {
   let seenAuthHeaders: string[];
 
   beforeEach(async () => {
+    vi.stubEnv("GITLAB_BASE_URL", "https://gitlab.example.com");
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "ai-review-index-api-"));
     seenAuthHeaders = [];
     const failingHttp: HttpClient = {
@@ -102,6 +103,7 @@ describe("project index handlers", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     await fs.rm(dir, { recursive: true, force: true });
   });

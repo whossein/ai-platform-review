@@ -48,6 +48,7 @@ export class FetchHttpClient implements HttpClient {
     try {
       const res = await this.fetchImpl(req.url, {
         method: req.method,
+        redirect: "error",
         headers: {
           "content-type": "application/json",
           ...req.headers,

@@ -66,6 +66,9 @@ describe("buildEffectiveEnv", () => {
   });
 
   it("lets the client only lower budgets", () => {
+    expect(buildEffectiveEnv({ AI_REVIEW_DOLLAR_BUDGET: "0" }, {
+      AI_REVIEW_DOLLAR_BUDGET: "1",
+    }).AI_REVIEW_DOLLAR_BUDGET).toBe("0");
     const s = { AI_REVIEW_TOKEN_BUDGET: "1000" };
     expect(buildEffectiveEnv(s, { AI_REVIEW_TOKEN_BUDGET: "500" }).AI_REVIEW_TOKEN_BUDGET).toBe("500");
     expect(buildEffectiveEnv(s, { AI_REVIEW_TOKEN_BUDGET: "5000" }).AI_REVIEW_TOKEN_BUDGET).toBe("1000");
@@ -127,4 +130,11 @@ describe("stripLlmSecrets", () => {
   it("removes only API keys", () => {
     expect(stripLlmSecrets(server)).toEqual({ GITLAB_TOKEN: "gl-server", AI_REVIEW_LLM_PROVIDER: "openai" });
   });
+});
+
+it("preserves operator pricing and ignores untrusted rate overrides", () => {
+  const list = JSON.stringify([{ provider: "custom", inputCostPer1M: 0.01, outputCostPer1M: 0.1 }]);
+  expect(buildEffectiveEnv({ AI_PROVIDERS_JSON: list }, {}).AI_PROVIDERS_JSON).toBe(list);
+  const client = buildEffectiveEnv({}, { AI_PROVIDERS_JSON: list });
+  expect(JSON.parse(client.AI_PROVIDERS_JSON!)).toEqual([{ provider: "custom" }]);
 });

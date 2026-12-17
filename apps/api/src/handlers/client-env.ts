@@ -36,7 +36,7 @@ export function stripLlmSecrets(env: Env): Record<string, string> {
 function parseBudget(raw: string | undefined, integer: boolean): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return undefined;
+  if (!Number.isFinite(n) || n < 0) return undefined;
   return integer ? Math.floor(n) : n;
 }
 
@@ -132,6 +132,8 @@ function trustedGitTokenKeys(
 }
 
 export interface EffectiveEnvOptions {
+  /** Display estimates can use user quotes. Never enable for a paid operation. */
+  readonly previewPricing?: boolean;
   /** The MR/PR URL (or raw diff) this request works on; decides which server Git tokens may be used. */
   readonly targetUrl?: string | undefined;
 }
@@ -147,6 +149,23 @@ export function buildEffectiveEnv(
   }
 
   const stripLlm = hasUntrustedEndpoint(serverEnv, client);
+  // Only server-defined pricing may replace the built-in rate table.
+  const providers = client.AI_PROVIDERS_JSON;
+  if (!options.previewPricing && providers && providers !== serverEnv.AI_PROVIDERS_JSON) {
+    try {
+      const entries = JSON.parse(providers);
+      if (Array.isArray(entries)) {
+        for (const entry of entries) {
+          if (!entry || typeof entry !== "object") continue;
+          delete entry.inputCostPer1M;
+          delete entry.outputCostPer1M;
+        }
+        client.AI_PROVIDERS_JSON = JSON.stringify(entries);
+      }
+    } catch {
+      // Invalid lists are already treated as untrusted and ignored by the router.
+    }
+  }
 
   const base: Record<string, string> = {};
   for (const [k, v] of Object.entries(serverEnv)) {

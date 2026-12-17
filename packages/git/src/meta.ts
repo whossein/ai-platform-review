@@ -29,7 +29,7 @@ export async function fetchChangeRequestMeta(
       const base = env.GITLAB_BASE_URL || origin;
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}`,
-        { headers: token ? { "private-token": token } : {} },
+        { redirect: "error", headers: token ? { "private-token": token } : {} },
       );
       if (!res.ok) return undefined;
       const mr = (await res.json()) as Record<string, any>;
@@ -63,7 +63,7 @@ export async function fetchChangeRequestMeta(
       if (token) headers["Authorization"] = `token ${token}`;
       const res = await fetchImpl(
         `${api}/repos/${ref.projectId}/pulls/${encodeURIComponent(ref.id)}`,
-        { headers },
+        { redirect: "error", headers },
       );
       if (!res.ok) return undefined;
       const pr = (await res.json()) as Record<string, any>;
@@ -106,7 +106,7 @@ export async function fetchChangeRequestCommitMessages(
       const base = env.GITLAB_BASE_URL || origin;
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}/commits?per_page=100`,
-        { headers: token ? { "private-token": token } : {} },
+        { redirect: "error", headers: token ? { "private-token": token } : {} },
       );
       if (!res.ok) return [];
       const list = (await res.json()) as Record<string, unknown>[];
@@ -122,7 +122,7 @@ export async function fetchChangeRequestCommitMessages(
       if (token) headers["Authorization"] = `token ${token}`;
       const res = await fetchImpl(
         `${api}/repos/${ref.projectId}/pulls/${encodeURIComponent(ref.id)}/commits?per_page=100`,
-        { headers },
+        { redirect: "error", headers },
       );
       if (!res.ok) return [];
       const list = (await res.json()) as Record<string, any>[];

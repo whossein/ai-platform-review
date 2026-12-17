@@ -87,45 +87,45 @@ export function generateSessionToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
-let cachedMasterKey: Buffer | null = null;
-
-/**
- * Get or initialize the master AES-256 encryption key.
- * If CREDENTIAL_ENCRYPTION_KEY env var is set, uses it (hashed to 32 bytes).
- * Otherwise loads or creates `./.data/security.key`.
- */
+// Publish a complete key atomically. Concurrent initializers must use the winner.
 export async function getMasterEncryptionKey(storageDir = "./.data"): Promise<Buffer> {
-  if (cachedMasterKey) return cachedMasterKey;
-
-  if (process.env.CREDENTIAL_ENCRYPTION_KEY) {
-    cachedMasterKey = crypto
-      .createHash("sha256")
-      .update(process.env.CREDENTIAL_ENCRYPTION_KEY)
-      .digest();
-    return cachedMasterKey;
+  const secret = process.env.CREDENTIAL_ENCRYPTION_KEY;
+  if (secret !== undefined) {
+    if (!secret.trim()) throw new Error("Empty credential encryption key");
+    return crypto.createHash("sha256").update(secret).digest();
   }
 
-  const keyFilePath = path.resolve(storageDir, "security.key");
+  const file = path.resolve(storageDir, "security.key");
+  const read = async () => {
+    const key = await fs.readFile(file);
+    if (key.length !== 32) throw new Error("Invalid security.key");
+    return key;
+  };
   try {
-    const existing = await fs.readFile(keyFilePath);
-    if (existing.length === 32) {
-      cachedMasterKey = existing;
-      return cachedMasterKey;
-    }
-  } catch {
-    // Key file does not exist, generate and persist
+    return await read();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-
-  const newKey = crypto.randomBytes(32);
+  await fs.mkdir(storageDir, { recursive: true });
+  let existing;
   try {
-    await fs.mkdir(path.resolve(storageDir), { recursive: true });
-    await fs.writeFile(keyFilePath, newKey, { mode: 0o600 });
-  } catch (err) {
-    console.warn("Failed to persist security.key, continuing in-memory:", err);
+    existing = JSON.parse(await fs.readFile(path.resolve(storageDir, "credentials.json"), "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-
-  cachedMasterKey = newKey;
-  return cachedMasterKey;
+  if (existing !== undefined && Object.keys(existing.credentials).length) {
+    throw new Error("Restore the missing credential encryption key");
+  }
+  const temporary = file + "." + crypto.randomUUID();
+  await fs.writeFile(temporary, crypto.randomBytes(32), { mode: 0o600, flag: "wx" });
+  try {
+    await fs.link(temporary, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  } finally {
+    await fs.unlink(temporary);
+  }
+  return read();
 }
 
 /**

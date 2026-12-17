@@ -25,7 +25,9 @@ const SUB_TABS: readonly ProjectSubTab[] = [
 const TABS = [
   "howitworks",
   "review",
+  "review-queue",
   "projects",
+  "team-metrics",
   "users",
   "audit",
   "profile",

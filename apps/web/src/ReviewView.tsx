@@ -1,3 +1,4 @@
+import { useAccountStorage } from "./AuthContext.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import {
   FileCode,
@@ -9,6 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import {
+  authFetch,
   requestReview,
   requestEstimate,
   checkHealth,
@@ -89,21 +91,22 @@ export function ReviewView({
   initialMode,
   onNavigateToProjects,
 }: ReviewViewProps = {}): React.JSX.Element {
+  const storage = useAccountStorage();
   const [inputMode, setInputMode] = useState<InputMode>(
-    () => initialMode || (localStorage.getItem("rv_inputMode") as InputMode) || "diff",
+    () => initialMode || (storage.getItem("rv_inputMode") as InputMode) || "diff",
   );
   const [diff, setDiff] = useState<string>(
-    () => localStorage.getItem("rv_diff") || SAMPLE_DIFF,
+    () => storage.getItem("rv_diff") || SAMPLE_DIFF,
   );
   const [prUrl, setPrUrl] = useState<string>(
-    () => initialPrUrl || localStorage.getItem("rv_prUrl") || "",
+    () => initialPrUrl || storage.getItem("rv_prUrl") || "",
   );
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [localPath, setLocalPath] = useState<string>(
-    () => localStorage.getItem("rv_localPath") || "",
+    () => storage.getItem("rv_localPath") || "",
   );
   const [repoUrl, setRepoUrl] = useState<string>(
-    () => localStorage.getItem("rv_repoUrl") || "",
+    () => storage.getItem("rv_repoUrl") || "",
   );
 
   const [associatedProject, setAssociatedProject] = useState<Project | null>(null);
@@ -120,7 +123,7 @@ export function ReviewView({
     setInputMode("pr");
     void import("./history.js").then(({ getHistory }) => {
       const wanted = initialPrUrl.trim();
-      const saved = getHistory().find(
+      const saved = getHistory(storage).find(
         (r) => r.inputMode === "pr" && r.target.trim() === wanted,
       );
       setResult(saved ? saved.result : null);
@@ -166,11 +169,11 @@ export function ReviewView({
   }, [prUrl, inputMode]);
 
   const [threshold, setThreshold] = useState<number>(() => {
-    const t = localStorage.getItem("rv_threshold");
+    const t = storage.getItem("rv_threshold");
     return t ? parseFloat(t) : 0.6;
   });
   const [result, setResult] = useState<ReviewResponse | null>(() => {
-    const r = localStorage.getItem("rv_result");
+    const r = storage.getItem("rv_result");
     if (r) {
       try {
         return JSON.parse(r);
@@ -180,8 +183,39 @@ export function ReviewView({
     }
     return null;
   });
+  const [actions, setActions] = useState<{
+    target: string; publish: boolean; commit: boolean; local: boolean;
+  } | null>(null);
+  const target = inputMode === "pr" ? prUrl.trim() : inputMode === "path" ? localPath : "";
+  const matchesReview = inputMode !== "pr" || result?.mergeRequest?.url === target;
+  useEffect(() => {
+    setActions(null);
+    if (!result || !target || !matchesReview) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await authFetch("/api/review-actions", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(inputMode === "pr" ? { diff: target } : { localPath: target }),
+        });
+        if (!response.ok) return;
+        const flags = await response.json();
+        if (!controller.signal.aborted) setActions({
+          target, publish: flags.publish === true, commit: flags.commit === true, local: flags.local === true,
+        });
+      } catch {
+        // Keep writes hidden if the policy cannot be loaded.
+      }
+    }, 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [result, target, matchesReview, inputMode]);
+  const canPublish = inputMode === "pr" && matchesReview && actions?.target === target && actions.publish;
+  const canCommit = inputMode === "pr" && matchesReview && actions?.target === target && actions.commit;
+  const canApply = inputMode === "path" && actions?.target === target && actions.local;
   const [estimate, setEstimate] = useState<EstimateResponse | null>(() => {
-    const e = localStorage.getItem("rv_estimate");
+    const e = storage.getItem("rv_estimate");
     if (e) {
       try {
         return JSON.parse(e);
@@ -210,20 +244,20 @@ export function ReviewView({
   }, [resultProjectId, resultHasRole]);
   const [rulesOnly, setRulesOnly] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("rv_rulesOnly") === "1";
+      return storage.getItem("rv_rulesOnly") === "1";
     } catch {
       return false;
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem("rv_rulesOnly", rulesOnly ? "1" : "0");
+      storage.setItem("rv_rulesOnly", rulesOnly ? "1" : "0");
     } catch {
       /* storage unavailable */
     }
   }, [rulesOnly]);
   const [selectedAgents, setSelectedAgents] = useState<Set<string>>(() => {
-    const a = localStorage.getItem("rv_selectedAgents");
+    const a = storage.getItem("rv_selectedAgents");
     if (a) {
       try {
         return new Set(JSON.parse(a));
@@ -242,12 +276,12 @@ export function ReviewView({
   const [config] = useAppConfig();
   const [reportMode, setReportMode] = useState<
     "visual" | "markdown" | "inline" | "json" | "publish"
-  >(() => (localStorage.getItem("rv_reportMode") as any) || "visual");
+  >(() => (storage.getItem("rv_reportMode") as any) || "visual");
   const [publishing, setPublishing] = useState<boolean>(false);
   const [publishSuccess, setPublishSuccess] = useState<boolean>(false);
 
   const [language, setLanguage] = useState<"en" | "fa">(
-    () => (localStorage.getItem("rv_language") as "en" | "fa") || "en",
+    () => (storage.getItem("rv_language") as "en" | "fa") || "en",
   );
   const [prepIssues, setPrepIssues] = useState<
     Record<
@@ -255,7 +289,7 @@ export function ReviewView({
       { selected: boolean; editedReason: string; editedSuggestion?: string }
     >
   >(() => {
-    const p = localStorage.getItem("rv_prepIssues");
+    const p = storage.getItem("rv_prepIssues");
     if (p) {
       try {
         return JSON.parse(p);
@@ -277,47 +311,47 @@ export function ReviewView({
   const [applySuccess, setApplySuccess] = useState<boolean>(false);
 
   useEffect(() => {
-    localStorage.setItem("rv_inputMode", inputMode);
+    storage.setItem("rv_inputMode", inputMode);
   }, [inputMode]);
   useEffect(() => {
-    localStorage.setItem("rv_diff", diff);
+    storage.setItem("rv_diff", diff);
   }, [diff]);
   useEffect(() => {
-    localStorage.setItem("rv_prUrl", prUrl);
+    storage.setItem("rv_prUrl", prUrl);
   }, [prUrl]);
   useEffect(() => {
-    localStorage.setItem("rv_localPath", localPath);
+    storage.setItem("rv_localPath", localPath);
   }, [localPath]);
   useEffect(() => {
-    localStorage.setItem("rv_repoUrl", repoUrl);
+    storage.setItem("rv_repoUrl", repoUrl);
   }, [repoUrl]);
   useEffect(() => {
-    localStorage.setItem("rv_threshold", threshold.toString());
+    storage.setItem("rv_threshold", threshold.toString());
   }, [threshold]);
   useEffect(() => {
-    localStorage.setItem("rv_result", result ? JSON.stringify(result) : "");
+    storage.setItem("rv_result", result ? JSON.stringify(result) : "");
   }, [result]);
   useEffect(() => {
-    localStorage.setItem(
+    storage.setItem(
       "rv_estimate",
       estimate ? JSON.stringify(estimate) : "",
     );
   }, [estimate]);
   useEffect(() => {
-    localStorage.setItem(
+    storage.setItem(
       "rv_selectedAgents",
       JSON.stringify(Array.from(selectedAgents)),
     );
   }, [selectedAgents]);
   useEffect(() => {
-    localStorage.setItem("rv_reportMode", reportMode);
+    storage.setItem("rv_reportMode", reportMode);
   }, [reportMode]);
 
   useEffect(() => {
-    localStorage.setItem("rv_language", language);
+    storage.setItem("rv_language", language);
   }, [language]);
   useEffect(() => {
-    localStorage.setItem("rv_prepIssues", JSON.stringify(prepIssues));
+    storage.setItem("rv_prepIssues", JSON.stringify(prepIssues));
   }, [prepIssues]);
 
   // Sync prepIssues when result changes
@@ -420,7 +454,7 @@ export function ReviewView({
   }, []);
 
   async function onApplyLocal(): Promise<void> {
-    if (!result || !result.issues || !localPath) return;
+    if (!canApply || !result || !result.issues || !localPath) return;
     setApplying(true);
     setError(null);
     setApplySuccess(false);
@@ -438,7 +472,7 @@ export function ReviewView({
   }
 
   async function onPublish(): Promise<void> {
-    if (!result || !result.issues) return;
+    if (!canPublish || !result || !result.issues) return;
     setPublishing(true);
     setError(null);
     setPublishSuccess(false);
@@ -642,6 +676,7 @@ export function ReviewView({
           config.AI_REVIEW_LLM_PROVIDER ||
           "Unknown Model";
         saveReviewToHistory(
+          storage,
           mode,
           target,
           usedModel,
@@ -2255,22 +2290,28 @@ export function ReviewView({
               <div
                 style={{ display: "flex", alignItems: "center", gap: "1rem" }}
               >
-                <button
-                  onClick={onPublish}
-                  disabled={publishing || inputMode !== "pr"}
-                  style={{
-                    padding: "0.75rem 1.5rem",
-                    background:
-                      inputMode !== "pr" ? "var(--border)" : "var(--accent)",
-                    color: inputMode !== "pr" ? "var(--muted)" : "white",
-                    border: "none",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    cursor: inputMode !== "pr" ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {publishing ? "Publishing..." : "Publish to Merge Request"}
-                </button>
+                {canPublish && (
+                  <button
+                    onClick={onPublish}
+                    disabled={publishing}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: "var(--accent)",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: 600,
+                      cursor: publishing ? "wait" : "pointer",
+                    }}
+                  >
+                    {publishing ? "Publishing..." : "Publish to Merge Request"}
+                  </button>
+                )}
+                {inputMode === "pr" && !canPublish && (
+                  <span style={{ color: "var(--muted)" }}>
+                    {language === "fa" ? "انتشار برای این گزارش در دسترس نیست." : "Publishing is unavailable for this report."}
+                  </span>
+                )}
                 {inputMode !== "pr" && (
                   <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
                     You must use a Merge Request URL to publish directly.
@@ -2334,38 +2375,40 @@ export function ReviewView({
                   flexWrap: "wrap",
                 }}
               >
-                <button
-                  onClick={onPublish}
-                  disabled={publishing || inputMode !== "pr"}
-                  style={{
-                    padding: "0.75rem 1.5rem",
-                    background:
-                      inputMode !== "pr" ? "var(--border)" : "var(--accent)",
-                    color: inputMode !== "pr" ? "var(--muted)" : "white",
-                    border: "none",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    cursor: inputMode !== "pr" ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {publishing ? "Publishing..." : "Publish to Merge Request"}
-                </button>
-                <button
-                  onClick={onApplyLocal}
-                  disabled={applying || inputMode !== "path"}
-                  style={{
-                    padding: "0.75rem 1.5rem",
-                    background:
-                      inputMode !== "path" ? "var(--border)" : "var(--low)",
-                    color: inputMode !== "path" ? "var(--muted)" : "white",
-                    border: "none",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    cursor: inputMode !== "path" ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {applying ? "Applying..." : "Apply to Local Files"}
-                </button>
+                {canPublish && (
+                  <button
+                    onClick={onPublish}
+                    disabled={publishing}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: "var(--accent)",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: 600,
+                      cursor: publishing ? "wait" : "pointer",
+                    }}
+                  >
+                    {publishing ? "Publishing..." : "Publish to Merge Request"}
+                  </button>
+                )}
+                {canApply && (
+                  <button
+                    onClick={onApplyLocal}
+                    disabled={applying}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: "var(--low)",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: 600,
+                      cursor: applying ? "wait" : "pointer",
+                    }}
+                  >
+                    {applying ? "Applying..." : "Apply to Local Files"}
+                  </button>
+                )}
                 {inputMode !== "pr" && inputMode !== "path" && (
                   <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
                     Requires MR URL or Local Path input mode.
@@ -2546,6 +2589,7 @@ export function ReviewView({
                   .filter((i) => prepIssues[i.id] !== undefined)
                   .map((issue) => (
                     <PublishIssueCard
+                      canCommit={canCommit}
                       key={issue.id}
                       issue={issue}
                       prep={prepIssues[issue.id]!}
@@ -2582,22 +2626,28 @@ export function ReviewView({
               <div
                 style={{ display: "flex", alignItems: "center", gap: "1rem" }}
               >
-                <button
-                  onClick={onPublish}
-                  disabled={publishing || inputMode !== "pr"}
-                  style={{
-                    padding: "0.75rem 1.5rem",
-                    background:
-                      inputMode !== "pr" ? "var(--border)" : "var(--accent)",
-                    color: inputMode !== "pr" ? "var(--muted)" : "white",
-                    border: "none",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    cursor: inputMode !== "pr" ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {publishing ? "Publishing..." : "Confirm & Publish Selected"}
-                </button>
+                {canPublish && (
+                  <button
+                    onClick={onPublish}
+                    disabled={publishing}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      background: "var(--accent)",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: 600,
+                      cursor: publishing ? "wait" : "pointer",
+                    }}
+                  >
+                    {publishing ? "Publishing..." : "Confirm & Publish Selected"}
+                  </button>
+                )}
+                {inputMode === "pr" && !canPublish && (
+                  <span style={{ color: "var(--muted)" }}>
+                    {language === "fa" ? "انتشار برای این گزارش در دسترس نیست." : "Publishing is unavailable for this report."}
+                  </span>
+                )}
                 {inputMode !== "pr" && (
                   <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
                     You must use a Merge Request URL to publish.

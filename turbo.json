@@ -6,6 +6,11 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@ai-review/web#build": {
+      "dependsOn": ["^build"],
+      "env": ["AI_REVIEW_BUILD_VERSION"],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true

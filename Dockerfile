@@ -32,8 +32,10 @@ COPY packages/workflow-engine/package.json ./packages/workflow-engine/
 COPY . .
 
 # Install all dependencies and build the project
-RUN npm install
-RUN npm run build
+RUN HUSKY=0 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+ARG AI_REVIEW_BUILD_VERSION
+RUN npm run build && node_modules/.bin/esbuild scripts/migrate-storage.ts --bundle --platform=node --format=cjs --outfile=dist/migrate.cjs
+RUN npm prune --omit=dev --ignore-scripts
 
 # Stage 2: Production environment
 FROM node:22-alpine AS runner
@@ -48,6 +50,12 @@ COPY --from=builder /app/apps/web/dist ./apps/web/dist
 
 ENV NODE_ENV=production
 ENV PORT=4000
+
+RUN mkdir -p /app/.data && chown node:node /app/.data
+USER node
+VOLUME ["/app/.data"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 EXPOSE 4000
 

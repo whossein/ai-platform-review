@@ -1,3 +1,4 @@
+import type { AccountStorage } from "./account-storage.js";
 import type { ReviewResponse } from "./api.js";
 
 export type InputModeType = "pr" | "path" | "diff" | "zip" | "repo";
@@ -17,6 +18,7 @@ const STORAGE_KEY = "ai_review_history";
 const MAX_HISTORY = 50;
 
 export function saveReviewToHistory(
+  storage: AccountStorage,
   inputMode: InputModeType,
   target: string,
   model: string,
@@ -25,7 +27,7 @@ export function saveReviewToHistory(
   mergeRequestId?: string,
 ): void {
   try {
-    const existing = getHistory();
+    const existing = getHistory(storage);
     const newRecord: HistoryRecord = {
       id: Math.random().toString(36).substring(2, 9),
       timestamp: Date.now(),
@@ -44,7 +46,7 @@ export function saveReviewToHistory(
       existing.length = MAX_HISTORY;
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+    storage.setItem(STORAGE_KEY, JSON.stringify(existing));
   } catch (e) {
     console.warn(
       "Failed to save review to history (possibly quota exceeded):",
@@ -52,7 +54,7 @@ export function saveReviewToHistory(
     );
     // If quota exceeded, try to aggressively clear older items
     try {
-      const existing = getHistory();
+      const existing = getHistory(storage);
       if (existing.length > 5) {
         existing.length = 5; // drop down to 5 most recent
         existing.unshift({
@@ -63,7 +65,7 @@ export function saveReviewToHistory(
           model,
           result,
         });
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+        storage.setItem(STORAGE_KEY, JSON.stringify(existing));
       }
     } catch (innerErr) {
       console.warn("Still failed after shrinking array:", innerErr);
@@ -71,9 +73,9 @@ export function saveReviewToHistory(
   }
 }
 
-export function getHistory(): HistoryRecord[] {
+export function getHistory(storage: AccountStorage): HistoryRecord[] {
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
+    const data = storage.getItem(STORAGE_KEY);
     if (!data) return [];
     return JSON.parse(data) as HistoryRecord[];
   } catch {
@@ -81,15 +83,15 @@ export function getHistory(): HistoryRecord[] {
   }
 }
 
-export function clearHistory(): void {
-  localStorage.removeItem(STORAGE_KEY);
+export function clearHistory(storage: AccountStorage): void {
+  storage.removeItem(STORAGE_KEY);
 }
 
-export function deleteHistoryItem(id: string): void {
+export function deleteHistoryItem(storage: AccountStorage, id: string): void {
   try {
-    const existing = getHistory();
+    const existing = getHistory(storage);
     const filtered = existing.filter((r) => r.id !== id);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
+    storage.setItem(STORAGE_KEY, JSON.stringify(filtered));
   } catch (e) {
     console.warn("Failed to delete history item:", e);
   }

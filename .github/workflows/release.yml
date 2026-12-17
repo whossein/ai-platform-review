@@ -1,12 +1,14 @@
 name: Release
 
-# Manual only: Actions > Release > Run workflow (on main).
+# Release on main. Manual dispatch remains available for retries and installers.
 #   1. action: release           → lint + test, then semantic-release tags vX.Y.Z and creates the GitHub Release.
 #   2. action: build-installers  → build desktop apps for a tag and attach them to its release
 #                                  (version blank = latest release).
-run-name: "${{ inputs.action == 'release' && 'Release' || format('Build installers {0}', inputs.version || '(latest)') }}"
+run-name: "${{ inputs.action != 'build-installers' && 'Release' || format('Build installers {0}', inputs.version || '(latest)') }}"
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:
@@ -32,7 +34,7 @@ env:
 jobs:
   release:
     name: Create release
-    if: inputs.action == 'release'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.action == 'release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

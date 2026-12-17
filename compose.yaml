@@ -1,0 +1,30 @@
+services:
+  review:
+    build:
+      context: .
+      args:
+        AI_REVIEW_BUILD_VERSION: ${AI_REVIEW_BUILD_VERSION:-}
+    image: ai-review:local
+    ports:
+      - "127.0.0.1:${REVIEW_PORT:-4000}:4000"
+    environment:
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?Set a persistent credential key}
+      AI_REVIEW_LLM_ALLOWED_ORIGINS: ${AI_REVIEW_LLM_ALLOWED_ORIGINS:-}
+      AI_REVIEW_MAX_ACTIVE_REVIEWS: ${AI_REVIEW_MAX_ACTIVE_REVIEWS:-8}
+      GITLAB_BASE_URL: ${GITLAB_BASE_URL:-https://gitlab.com}
+      AI_REVIEW_HOOK_PROJECT_ID:
+      AI_REVIEW_HOOK_USER_ID:
+      AI_REVIEW_HOOK_GITLAB_ID:
+      AI_REVIEW_HOOK_SECRET:
+      AI_REVIEW_LLM_PROVIDER:
+      AI_REVIEW_LLM_API_KEY:
+      AI_REVIEW_LLM_MODEL:
+      AI_REVIEW_LLM_BASE_URL:
+      GITLAB_TOKEN:
+    volumes:
+      - review-data:/app/.data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  review-data:

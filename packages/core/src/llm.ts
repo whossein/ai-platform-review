@@ -54,6 +54,7 @@ export interface LLMRequest {
   readonly messages: readonly LLMMessage[];
   readonly temperature?: number;
   readonly maxTokens?: number;
+  readonly timeoutMs?: number;
   readonly preferredTier?: ModelTier;
   /** Request strict JSON output validated against this JSON schema. */
   readonly jsonSchema?: Readonly<Record<string, unknown>>;

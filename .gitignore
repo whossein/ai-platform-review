@@ -21,3 +21,5 @@ release/
 # local code-intel indexes
 graphify-out/
 .codegraph/
+
+*.enc

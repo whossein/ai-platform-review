@@ -1,3 +1,4 @@
+import { readDocument } from "./postgres-store.js";
 /**
  * Persistent Project Store
  *
@@ -11,6 +12,7 @@
  *  - Crash safety: Atomic writes via temporary files.
  */
 
+import { AtomicJson } from "./atomic-json.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -98,19 +100,30 @@ export class ProjectStore {
     reviews: dict(),
     gradeScale: 10,
   };
-  private loaded = false;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly storage = new AtomicJson<StorageData>(
+    () => this.load(),
+    () => {
+      const draft = structuredClone(this.data);
+      // structuredClone restores Object.prototype, but repository keys are untrusted.
+      for (const map of Object.values(draft)) {
+        if (map && typeof map === "object") Object.setPrototypeOf(map, null);
+      }
+      return draft;
+    },
+    draft => { this.data = draft; },
+    () => this.filePath,
+    draft => draft,
+  );
 
   constructor(storageDir = "./.data") {
     this.dirPath = path.resolve(storageDir);
     this.filePath = path.join(this.dirPath, "projects.json");
   }
 
-  private async ensureLoaded(): Promise<void> {
-    if (this.loaded) return;
+  private async load(): Promise<void> {
     try {
       await fs.mkdir(this.dirPath, { recursive: true });
-      const raw = await fs.readFile(this.filePath, "utf-8");
+      const raw = await readDocument(this.filePath);
       const parsed = JSON.parse(raw);
       this.data = {
         projects: dict(parsed.projects),
@@ -139,7 +152,8 @@ export class ProjectStore {
         const key = `${p.gitHost.toLowerCase()}/${p.repositoryPath.toLowerCase()}`;
         this.data.identityIndex[key] = p.id;
       }
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       // File not found or empty, initialize clean store
       this.data = {
         projects: dict(),
@@ -148,21 +162,10 @@ export class ProjectStore {
         reviews: dict(),
       };
     }
-    this.loaded = true;
-  }
-
-  private async persist(): Promise<void> {
-    this.writeQueue = this.writeQueue.then(async () => {
-      await fs.mkdir(this.dirPath, { recursive: true });
-      const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
-      await fs.writeFile(tmpPath, JSON.stringify(this.data, null, 2), "utf-8");
-      await fs.rename(tmpPath, this.filePath);
-    });
-    return this.writeQueue;
   }
 
   async listProjects(): Promise<ProjectWithStats[]> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const projects = Object.values(this.data.projects);
 
     const result: ProjectWithStats[] = projects.map((p) => {
@@ -215,7 +218,7 @@ export class ProjectStore {
       }
     | undefined
   > {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const project = this.data.projects[id];
     if (!project) return undefined;
 
@@ -254,7 +257,7 @@ export class ProjectStore {
     gitHost: string,
     repositoryPath: string,
   ): Promise<Project | undefined> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const key = `${gitHost.toLowerCase()}/${trimSlashes(repositoryPath.toLowerCase())}`;
     const id = this.data.identityIndex[key];
     if (!id) return undefined;
@@ -267,56 +270,57 @@ export class ProjectStore {
     description?: string | undefined;
     customInstructions?: string | undefined;
   }): Promise<Project> {
-    await this.ensureLoaded();
+    return this.storage.update(async (draft, save) => {
 
-    if (!input.repositoryUrl || typeof input.repositoryUrl !== "string") {
-      throw new Error("Repository URL is required");
-    }
+      if (!input.repositoryUrl || typeof input.repositoryUrl !== "string") {
+        throw new Error("Repository URL is required");
+      }
 
-    const identity = extractRepositoryIdentity(input.repositoryUrl);
-    if (!identity) {
-      throw new Error(
-        "Invalid repository URL format. Please provide a valid Git repository URL.",
-      );
-    }
+      const identity = extractRepositoryIdentity(input.repositoryUrl);
+      if (!identity) {
+        throw new Error(
+          "Invalid repository URL format. Please provide a valid Git repository URL.",
+        );
+      }
 
-    // Duplicate check: check identityKey
-    const existingId = this.data.identityIndex[identity.identityKey];
-    if (existingId && this.data.projects[existingId]) {
-      const existing = this.data.projects[existingId];
-      const err = new Error(
-        `A project for repository "${identity.gitHost}/${identity.repositoryPath}" already exists (Name: "${existing.name}").`,
-      );
-      (err as any).code = "DUPLICATE_PROJECT";
-      (err as any).existingProject = existing;
-      throw err;
-    }
+      // Duplicate check: check identityKey
+      const existingId = draft.identityIndex[identity.identityKey];
+      if (existingId && draft.projects[existingId]) {
+        const existing = draft.projects[existingId];
+        const err = new Error(
+          `A project for repository "${identity.gitHost}/${identity.repositoryPath}" already exists (Name: "${existing.name}").`,
+        );
+        (err as any).code = "DUPLICATE_PROJECT";
+        (err as any).existingProject = existing;
+        throw err;
+      }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const projectId =
-      `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}` as ProjectId;
-    const name = input.name?.trim() ? input.name.trim() : identity.name;
+      const now = new Date().toISOString() as IsoTimestamp;
+      const projectId =
+        `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}` as ProjectId;
+      const name = input.name?.trim() ? input.name.trim() : identity.name;
 
-    const project: Project = {
-      id: projectId,
-      name,
-      repositoryUrl: identity.repositoryUrl,
-      gitHost: identity.gitHost,
-      repositoryPath: identity.repositoryPath,
-      namespace: identity.namespace,
-      description: input.description?.trim() || undefined,
-      customInstructions: input.customInstructions?.trim() || undefined,
-      createdAt: now,
-      updatedAt: now,
-    };
+      const project: Project = {
+        id: projectId,
+        name,
+        repositoryUrl: identity.repositoryUrl,
+        gitHost: identity.gitHost,
+        repositoryPath: identity.repositoryPath,
+        namespace: identity.namespace,
+        description: input.description?.trim() || undefined,
+        customInstructions: input.customInstructions?.trim() || undefined,
+        createdAt: now,
+        updatedAt: now,
+      };
 
-    this.data.projects[projectId] = project;
-    this.data.identityIndex[identity.identityKey] = projectId;
-    this.data.mergeRequests[projectId] = [];
-    this.data.reviews[projectId] = [];
+      draft.projects[projectId] = project;
+      draft.identityIndex[identity.identityKey] = projectId;
+      draft.mergeRequests[projectId] = [];
+      draft.reviews[projectId] = [];
 
-    await this.persist();
-    return project;
+      save();
+      return project;
+    });
   }
 
   async updateProject(
@@ -328,43 +332,44 @@ export class ProjectStore {
       compactInstructions?: string | undefined;
     },
   ): Promise<Project> {
-    await this.ensureLoaded();
-    const existing = this.data.projects[id];
-    if (!existing) {
-      throw new Error(`Project with ID "${id}" not found`);
-    }
+    return this.storage.update(async (draft, save) => {
+      const existing = draft.projects[id];
+      if (!existing) {
+        throw new Error(`Project with ID "${id}" not found`);
+      }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const customInstructions =
-      patch.customInstructions !== undefined
-        ? patch.customInstructions.trim() || undefined
-        : existing.customInstructions;
-    const textChanged = customInstructions !== existing.customInstructions;
-    // A compact version is only valid for the exact text it was made from.
-    let compact = textChanged ? undefined : existing.compactInstructions;
-    if (patch.compactInstructions !== undefined) compact = patch.compactInstructions.trim() || undefined;
-    const compactFields =
-      customInstructions && compact
-        ? { compactInstructions: compact, compactSourceHash: hashText(customInstructions) }
-        : { compactInstructions: undefined, compactSourceHash: undefined };
-    const updated: Project = {
-      ...existing,
-      ...compactFields,
-      name:
-        patch.name !== undefined
-          ? patch.name.trim() || existing.name
-          : existing.name,
-      description:
-        patch.description !== undefined
-          ? patch.description.trim() || undefined
-          : existing.description,
-      customInstructions,
-      updatedAt: now,
-    };
+      const now = new Date().toISOString() as IsoTimestamp;
+      const customInstructions =
+        patch.customInstructions !== undefined
+          ? patch.customInstructions.trim() || undefined
+          : existing.customInstructions;
+      const textChanged = customInstructions !== existing.customInstructions;
+      // A compact version is only valid for the exact text it was made from.
+      let compact = textChanged ? undefined : existing.compactInstructions;
+      if (patch.compactInstructions !== undefined) compact = patch.compactInstructions.trim() || undefined;
+      const compactFields =
+        customInstructions && compact
+          ? { compactInstructions: compact, compactSourceHash: hashText(customInstructions) }
+          : { compactInstructions: undefined, compactSourceHash: undefined };
+      const updated: Project = {
+        ...existing,
+        ...compactFields,
+        name:
+          patch.name !== undefined
+            ? patch.name.trim() || existing.name
+            : existing.name,
+        description:
+          patch.description !== undefined
+            ? patch.description.trim() || undefined
+            : existing.description,
+        customInstructions,
+        updatedAt: now,
+      };
 
-    this.data.projects[id] = updated;
-    await this.persist();
-    return updated;
+      draft.projects[id] = updated;
+      save();
+      return updated;
+    });
   }
 
   /**
@@ -378,68 +383,69 @@ export class ProjectStore {
     rule?: string,
     suppression?: RuleSuppression,
   ): Promise<{ record: FeedbackRecord; project: Project }> {
-    await this.ensureLoaded();
-    const project = this.data.projects[projectId];
-    if (!project) throw new Error(`Project with ID "${projectId}" not found`);
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[projectId];
+      if (!project) throw new Error(`Project with ID "${projectId}" not found`);
 
-    let updated = project;
-    if (suppression) {
-      const existing = project.suppressedRules ?? [];
-      if (!existing.some((s) => sameSuppression(s, suppression))) {
-        updated = {
-          ...project,
-          suppressedRules: [
-            ...existing,
-            {
-              ruleId: suppression.ruleId,
-              ...(suppression.file ? { file: suppression.file } : {}),
-            },
-          ],
-          updatedAt: new Date().toISOString() as IsoTimestamp,
-        };
-        this.data.projects[projectId] = updated;
+      let updated = project;
+      if (suppression) {
+        const existing = project.suppressedRules ?? [];
+        if (!existing.some((s) => sameSuppression(s, suppression))) {
+          updated = {
+            ...project,
+            suppressedRules: [
+              ...existing,
+              {
+                ruleId: suppression.ruleId,
+                ...(suppression.file ? { file: suppression.file } : {}),
+              },
+            ],
+            updatedAt: new Date().toISOString() as IsoTimestamp,
+          };
+          draft.projects[projectId] = updated;
+        }
       }
-    }
-    const cleanRule = rule?.replace(/\s+/g, " ").trim();
-    if (cleanRule) {
-      const current = project.customInstructions ?? "";
-      const line = `- ${cleanRule}`;
-      if (!current.split("\n").some((l) => l.trim() === line)) {
-        const body = current.includes(RULES_HEADING)
-          ? `${current.trimEnd()}\n${line}`
-          : `${current.trimEnd()}${current.trim() ? "\n\n" : ""}${RULES_HEADING}\n${line}`;
-        // Keep a still-valid compact version in step with the new rule.
-        const compactValid =
-          project.compactInstructions &&
-          project.compactSourceHash === hashText(current);
-        updated = {
-          ...updated,
-          customInstructions: body,
-          ...(compactValid
-            ? {
-                compactInstructions: `${project.compactInstructions!.trimEnd()}\n${line}`,
-                compactSourceHash: hashText(body),
-              }
-            : {}),
-          updatedAt: new Date().toISOString() as IsoTimestamp,
-        };
-        this.data.projects[projectId] = updated;
+      const cleanRule = rule?.replace(/\s+/g, " ").trim();
+      if (cleanRule) {
+        const current = project.customInstructions ?? "";
+        const line = `- ${cleanRule}`;
+        if (!current.split("\n").some((l) => l.trim() === line)) {
+          const body = current.includes(RULES_HEADING)
+            ? `${current.trimEnd()}\n${line}`
+            : `${current.trimEnd()}${current.trim() ? "\n\n" : ""}${RULES_HEADING}\n${line}`;
+          // Keep a still-valid compact version in step with the new rule.
+          const compactValid =
+            project.compactInstructions &&
+            project.compactSourceHash === hashText(current);
+          updated = {
+            ...updated,
+            customInstructions: body,
+            ...(compactValid
+              ? {
+                  compactInstructions: `${project.compactInstructions!.trimEnd()}\n${line}`,
+                  compactSourceHash: hashText(body),
+                }
+              : {}),
+            updatedAt: new Date().toISOString() as IsoTimestamp,
+          };
+          draft.projects[projectId] = updated;
+        }
       }
-    }
 
-    const record: FeedbackRecord = {
-      ...input,
-      id: `fb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      projectId,
-      timestamp: Date.now(),
-      ruleAdded: Boolean(cleanRule) || Boolean(suppression),
-    };
-    const list = (this.data.feedback ??= dict())[projectId] ?? [];
-    list.unshift(record);
-    if (list.length > MAX_FEEDBACK) list.length = MAX_FEEDBACK;
-    this.data.feedback[projectId] = list;
-    await this.persist();
-    return { record, project: updated };
+      const record: FeedbackRecord = {
+        ...input,
+        id: `fb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        projectId,
+        timestamp: Date.now(),
+        ruleAdded: Boolean(cleanRule) || Boolean(suppression),
+      };
+      const list = (draft.feedback ??= dict())[projectId] ?? [];
+      list.unshift(record);
+      if (list.length > MAX_FEEDBACK) list.length = MAX_FEEDBACK;
+      draft.feedback[projectId] = list;
+      save();
+      return { record, project: updated };
+    });
   }
 
   /**
@@ -451,22 +457,23 @@ export class ProjectStore {
     ruleId: string,
     file?: string,
   ): Promise<Project> {
-    await this.ensureLoaded();
-    const project = this.data.projects[projectId];
-    if (!project) throw new Error(`Project with ID "${projectId}" not found`);
-    const target: RuleSuppression = { ruleId, ...(file ? { file } : {}) };
-    const existing = project.suppressedRules ?? [];
-    const kept = existing.filter((s) => !sameSuppression(s, target));
-    if (kept.length === existing.length) return project;
-    const { suppressedRules: _drop, ...rest } = project;
-    const updated: Project = {
-      ...rest,
-      ...(kept.length > 0 ? { suppressedRules: kept } : {}),
-      updatedAt: new Date().toISOString() as IsoTimestamp,
-    };
-    this.data.projects[projectId] = updated;
-    await this.persist();
-    return updated;
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[projectId];
+      if (!project) throw new Error(`Project with ID "${projectId}" not found`);
+      const target: RuleSuppression = { ruleId, ...(file ? { file } : {}) };
+      const existing = project.suppressedRules ?? [];
+      const kept = existing.filter((s) => !sameSuppression(s, target));
+      if (kept.length === existing.length) return project;
+      const { suppressedRules: _drop, ...rest } = project;
+      const updated: Project = {
+        ...rest,
+        ...(kept.length > 0 ? { suppressedRules: kept } : {}),
+        updatedAt: new Date().toISOString() as IsoTimestamp,
+      };
+      draft.projects[projectId] = updated;
+      save();
+      return updated;
+    });
   }
 
   /**
@@ -482,28 +489,29 @@ export class ProjectStore {
       suppressedRules?: readonly RuleSuppression[];
     },
   ): Promise<Project> {
-    await this.ensureLoaded();
-    const project = this.data.projects[projectId];
-    if (!project) throw new Error(`Project with ID "${projectId}" not found`);
-    const {
-      disabledAgents: _a,
-      agentInstructions: _i,
-      suppressedRules: _s,
-      ...rest
-    } = project;
-    const disabledAgents = patch.disabledAgents ?? project.disabledAgents ?? [];
-    const agentInstructions = patch.agentInstructions ?? project.agentInstructions ?? {};
-    const suppressedRules = patch.suppressedRules ?? project.suppressedRules ?? [];
-    const updated: Project = {
-      ...rest,
-      ...(disabledAgents.length > 0 ? { disabledAgents: [...disabledAgents] } : {}),
-      ...(Object.keys(agentInstructions).length > 0 ? { agentInstructions: { ...agentInstructions } } : {}),
-      ...(suppressedRules.length > 0 ? { suppressedRules: [...suppressedRules] } : {}),
-      updatedAt: new Date().toISOString() as IsoTimestamp,
-    };
-    this.data.projects[projectId] = updated;
-    await this.persist();
-    return updated;
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[projectId];
+      if (!project) throw new Error(`Project with ID "${projectId}" not found`);
+      const {
+        disabledAgents: _a,
+        agentInstructions: _i,
+        suppressedRules: _s,
+        ...rest
+      } = project;
+      const disabledAgents = patch.disabledAgents ?? project.disabledAgents ?? [];
+      const agentInstructions = patch.agentInstructions ?? project.agentInstructions ?? {};
+      const suppressedRules = patch.suppressedRules ?? project.suppressedRules ?? [];
+      const updated: Project = {
+        ...rest,
+        ...(disabledAgents.length > 0 ? { disabledAgents: [...disabledAgents] } : {}),
+        ...(Object.keys(agentInstructions).length > 0 ? { agentInstructions: { ...agentInstructions } } : {}),
+        ...(suppressedRules.length > 0 ? { suppressedRules: [...suppressedRules] } : {}),
+        updatedAt: new Date().toISOString() as IsoTimestamp,
+      };
+      draft.projects[projectId] = updated;
+      save();
+      return updated;
+    });
   }
 
   /**
@@ -518,7 +526,7 @@ export class ProjectStore {
    * or `<project_guidelines>`.
    */
   async getFeedbackDigest(projectId: string, limit = 5): Promise<string> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const items = (this.data.feedback?.[projectId] ?? [])
       .filter((f) => f.verdict === "down" && !f.ruleAdded)
       .slice(0, limit);
@@ -536,84 +544,96 @@ export class ProjectStore {
    * Automatically finds an existing project or creates a new one from an MR/PR URL or repository URL.
    * If the input is an MR/PR URL, it also associates or records the Merge Request.
    */
+  async lookupRepository(url: string): Promise<Project | undefined> {
+    await this.storage.ready();
+    const identity = extractRepositoryIdentity(url);
+    const id = identity && this.data.identityIndex[identity.identityKey];
+    return id ? this.data.projects[id] : undefined;
+  }
+
   async findOrCreateFromUrl(
     url: string,
     defaultName?: string,
+    authorize?: (project: Project) => Promise<boolean>,
   ): Promise<{
     project: Project;
     mergeRequest?: ProjectMergeRequest | undefined;
     created: boolean;
   }> {
-    await this.ensureLoaded();
+    return this.storage.update(async (draft, save) => {
 
-    const identity = extractRepositoryIdentity(url);
-    if (!identity) {
-      throw new Error("Could not extract repository identity from URL");
-    }
+      const identity = extractRepositoryIdentity(url);
+      if (!identity) {
+        throw new Error("Could not extract repository identity from URL");
+      }
 
-    let created = false;
-    let project: Project;
-    const existingId = this.data.identityIndex[identity.identityKey];
+      let created = false;
+      let project: Project;
+      const existingId = draft.identityIndex[identity.identityKey];
 
-    if (existingId && this.data.projects[existingId]) {
-      project = this.data.projects[existingId];
-    } else {
-      const now = new Date().toISOString() as IsoTimestamp;
-      const projectId =
-        `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}` as ProjectId;
-      const name = defaultName?.trim() ? defaultName.trim() : identity.name;
-
-      project = {
-        id: projectId,
-        name,
-        repositoryUrl: identity.repositoryUrl,
-        gitHost: identity.gitHost,
-        repositoryPath: identity.repositoryPath,
-        namespace: identity.namespace,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      this.data.projects[projectId] = project;
-      this.data.identityIndex[identity.identityKey] = projectId;
-      this.data.mergeRequests[projectId] = [];
-      this.data.reviews[projectId] = [];
-      created = true;
-    }
-
-    // Check if this URL contains an MR / PR number
-    let mergeRequest: ProjectMergeRequest | undefined = undefined;
-    const mrNumber = extractMergeRequestNumber(url);
-
-    if (mrNumber) {
-      const mrs = this.data.mergeRequests[project.id] || [];
-      const existingMr = mrs.find((m) => m.mrNumber === mrNumber);
-
-      if (existingMr) {
-        mergeRequest = existingMr;
+      if (existingId && draft.projects[existingId]) {
+        project = draft.projects[existingId];
+        if (authorize && !(await authorize(project))) {
+          throw Object.assign(new Error("Project access denied"), { status: 403 });
+        }
       } else {
         const now = new Date().toISOString() as IsoTimestamp;
-        mergeRequest = {
-          id: `mr_${project.id}_${mrNumber}`,
-          projectId: project.id,
-          mrNumber,
-          url: url.trim(),
+        const projectId =
+          `proj_${Date.now()}_${Math.random().toString(36).substring(2, 7)}` as ProjectId;
+        const name = defaultName?.trim() ? defaultName.trim() : identity.name;
+
+        project = {
+          id: projectId,
+          name,
+          repositoryUrl: identity.repositoryUrl,
+          gitHost: identity.gitHost,
+          repositoryPath: identity.repositoryPath,
+          namespace: identity.namespace,
           createdAt: now,
           updatedAt: now,
         };
-        mrs.unshift(mergeRequest);
-        this.data.mergeRequests[project.id] = mrs;
+
+        draft.projects[projectId] = project;
+        draft.identityIndex[identity.identityKey] = projectId;
+        draft.mergeRequests[projectId] = [];
+        draft.reviews[projectId] = [];
+        created = true;
       }
 
-      // Update project updatedAt timestamp
-      this.data.projects[project.id] = {
-        ...project,
-        updatedAt: new Date().toISOString() as IsoTimestamp,
-      };
-    }
+      // Check if this URL contains an MR / PR number
+      let mergeRequest: ProjectMergeRequest | undefined = undefined;
+      const mrNumber = extractMergeRequestNumber(url);
 
-    await this.persist();
-    return { project, mergeRequest: mergeRequest || undefined, created };
+      if (mrNumber) {
+        const mrs = draft.mergeRequests[project.id] || [];
+        const existingMr = mrs.find((m) => m.mrNumber === mrNumber);
+
+        if (existingMr) {
+          mergeRequest = existingMr;
+        } else {
+          const now = new Date().toISOString() as IsoTimestamp;
+          mergeRequest = {
+            id: `mr_${project.id}_${mrNumber}`,
+            projectId: project.id,
+            mrNumber,
+            url: url.trim(),
+            createdAt: now,
+            updatedAt: now,
+          };
+          mrs.unshift(mergeRequest);
+          draft.mergeRequests[project.id] = mrs;
+        }
+
+        // Update project updatedAt timestamp
+        draft.projects[project.id] = {
+          ...project,
+          updatedAt: new Date().toISOString() as IsoTimestamp,
+        };
+      }
+
+      save();
+      return { project, mergeRequest: mergeRequest || undefined, created };
+    });
   }
 
   async recordReview(params: {
@@ -626,99 +646,100 @@ export class ProjectStore {
     result: any;
     score?: number | undefined;
   }): Promise<ProjectReviewRecord> {
-    await this.ensureLoaded();
-    const project = this.data.projects[params.projectId];
-    if (!project) {
-      throw new Error(`Project "${params.projectId}" not found`);
-    }
-
-    const issues = Array.isArray(params.result?.issues)
-      ? params.result.issues
-      : [];
-    const acceptedCount =
-      typeof params.result?.accepted === "number"
-        ? params.result.accepted
-        : issues.filter((i: any) => i.accepted).length;
-
-    let criticalCount = 0;
-    let highCount = 0;
-    for (const issue of issues) {
-      if (issue.severity === "critical") criticalCount++;
-      else if (issue.severity === "high") highCount++;
-    }
-
-    // Calculate score 0-100: starts at 100, deducted by severity
-    let score = params.score;
-    if (score === undefined) {
-      let deductions = 0;
-      for (const i of issues) {
-        if (!i.accepted) continue;
-        if (i.severity === "critical") deductions += 25;
-        else if (i.severity === "high") deductions += 15;
-        else if (i.severity === "medium") deductions += 6;
-        else if (i.severity === "low") deductions += 2;
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[params.projectId];
+      if (!project) {
+        throw new Error(`Project "${params.projectId}" not found`);
       }
-      score = Math.max(10, Math.min(100, 100 - deductions));
-    }
 
-    const record: ProjectReviewRecord = {
-      id:
-        params.reviewId ||
-        `rev_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      projectId: project.id,
-      mergeRequestId: params.mergeRequestId || undefined,
-      timestamp: Date.now(),
-      inputMode: params.inputMode || "pr",
-      target: params.target,
-      model: params.model || "Unknown",
-      score,
-      issuesCount: issues.length,
-      acceptedCount,
-      criticalCount,
-      highCount,
-      summaryMarkdown:
-        typeof params.result?.markdown === "string"
-          ? params.result.markdown.substring(0, 500)
-          : undefined,
-    };
+      const issues = Array.isArray(params.result?.issues)
+        ? params.result.issues
+        : [];
+      const acceptedCount =
+        typeof params.result?.accepted === "number"
+          ? params.result.accepted
+          : issues.filter((i: any) => i.accepted).length;
 
-    const projectReviews = this.data.reviews[project.id] ?? [];
-    projectReviews.unshift(record);
-
-    // Keep up to 100 review records per project
-    if (projectReviews.length > 100) {
-      projectReviews.length = 100;
-    }
-    this.data.reviews[project.id] = projectReviews;
-
-    // Update project and MR timestamps
-    const now = new Date().toISOString() as IsoTimestamp;
-    this.data.projects[project.id] = {
-      ...project,
-      updatedAt: now,
-    };
-
-    if (params.mergeRequestId) {
-      const mrs = this.data.mergeRequests[project.id] || [];
-      const idx = mrs.findIndex((m) => m.id === params.mergeRequestId);
-      const targetMr = mrs[idx];
-      if (targetMr) {
-        const suggestion = suggestGrade(issues);
-        mrs[idx] = {
-          ...targetMr,
-          updatedAt: now,
-          suggestedGrade: {
-            score: suggestion.score,
-            reason: suggestion.reason,
-            reviewId: record.id,
-            computedAt: now,
-          },
-        };
+      let criticalCount = 0;
+      let highCount = 0;
+      for (const issue of issues) {
+        if (issue.severity === "critical") criticalCount++;
+        else if (issue.severity === "high") highCount++;
       }
-    }
 
-    await this.persist();
-    return record;
+      // Calculate score 0-100: starts at 100, deducted by severity
+      let score = params.score;
+      if (score === undefined) {
+        let deductions = 0;
+        for (const i of issues) {
+          if (!i.accepted) continue;
+          if (i.severity === "critical") deductions += 25;
+          else if (i.severity === "high") deductions += 15;
+          else if (i.severity === "medium") deductions += 6;
+          else if (i.severity === "low") deductions += 2;
+        }
+        score = Math.max(10, Math.min(100, 100 - deductions));
+      }
+
+      const record: ProjectReviewRecord = {
+        id:
+          params.reviewId ||
+          `rev_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        projectId: project.id,
+        mergeRequestId: params.mergeRequestId || undefined,
+        timestamp: Date.now(),
+        inputMode: params.inputMode || "pr",
+        target: params.target,
+        model: params.model || "Unknown",
+        score,
+        issuesCount: issues.length,
+        acceptedCount,
+        criticalCount,
+        highCount,
+        summaryMarkdown:
+          typeof params.result?.markdown === "string"
+            ? params.result.markdown.substring(0, 500)
+            : undefined,
+      };
+
+      const projectReviews = draft.reviews[project.id] ?? [];
+      projectReviews.unshift(record);
+
+      // Keep up to 100 review records per project
+      if (projectReviews.length > 100) {
+        projectReviews.length = 100;
+      }
+      draft.reviews[project.id] = projectReviews;
+
+      // Update project and MR timestamps
+      const now = new Date().toISOString() as IsoTimestamp;
+      draft.projects[project.id] = {
+        ...project,
+        updatedAt: now,
+      };
+
+      if (params.mergeRequestId) {
+        const mrs = draft.mergeRequests[project.id] || [];
+        const idx = mrs.findIndex((m) => m.id === params.mergeRequestId);
+        const targetMr = mrs[idx];
+        if (targetMr) {
+          const suggestion = suggestGrade(issues);
+          mrs[idx] = {
+            ...targetMr,
+            updatedAt: now,
+            suggestedGrade: {
+              score: suggestion.score,
+              reason: suggestion.reason,
+              reviewId: record.id,
+              computedAt: now,
+            },
+          };
+        }
+      }
+
+      save();
+      return record;
+    });
   }
 
   /**
@@ -736,40 +757,41 @@ export class ProjectStore {
     },
     linkedUserId?: string | undefined,
   ): Promise<ProjectMergeRequest | undefined> {
-    await this.ensureLoaded();
-    const project = this.data.projects[projectId];
-    const mrs = this.data.mergeRequests[projectId];
-    const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
-    const mr = mrs?.[idx];
-    if (!project || !mrs || !mr) return undefined;
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[projectId];
+      const mrs = draft.mergeRequests[projectId];
+      const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
+      const mr = mrs?.[idx];
+      if (!project || !mrs || !mr) return undefined;
 
-    const updated: ProjectMergeRequest = {
-      ...mr,
-      title: meta.title || mr.title,
-      sourceBranch: meta.sourceBranch || mr.sourceBranch,
-      targetBranch: meta.targetBranch || mr.targetBranch,
-      author: meta.author ?? mr.author,
-    };
-    mrs[idx] = updated;
-
-    if (meta.author) {
-      const devs = (this.data.developers ??= dict());
-      const id = `${project.gitHost}/${meta.author.username}`.toLowerCase();
-      const existing = devs[id];
-      devs[id] = {
-        id,
-        gitHost: project.gitHost,
-        username: meta.author.username,
-        name: meta.author.name ?? existing?.name,
-        avatarUrl: meta.author.avatarUrl ?? existing?.avatarUrl,
-        profileUrl: meta.author.profileUrl ?? existing?.profileUrl,
-        linkedUserId: linkedUserId ?? existing?.linkedUserId,
-        firstSeenAt: existing?.firstSeenAt ?? (new Date().toISOString() as IsoTimestamp),
+      const updated: ProjectMergeRequest = {
+        ...mr,
+        title: meta.title || mr.title,
+        sourceBranch: meta.sourceBranch || mr.sourceBranch,
+        targetBranch: meta.targetBranch || mr.targetBranch,
+        author: meta.author ?? mr.author,
       };
-    }
+      mrs[idx] = updated;
 
-    await this.persist();
-    return updated;
+      if (meta.author) {
+        const devs = (draft.developers ??= dict());
+        const id = `${project.gitHost}/${meta.author.username}`.toLowerCase();
+        const existing = devs[id];
+        devs[id] = {
+          id,
+          gitHost: project.gitHost,
+          username: meta.author.username,
+          name: meta.author.name ?? existing?.name,
+          avatarUrl: meta.author.avatarUrl ?? existing?.avatarUrl,
+          profileUrl: meta.author.profileUrl ?? existing?.profileUrl,
+          linkedUserId: linkedUserId ?? existing?.linkedUserId,
+          firstSeenAt: existing?.firstSeenAt ?? (new Date().toISOString() as IsoTimestamp),
+        };
+      }
+
+      save();
+      return updated;
+    });
   }
 
   /** Sets (or clears, when `grade` is null) the reviewer's grade on an MR. */
@@ -778,20 +800,21 @@ export class ProjectStore {
     mergeRequestId: string,
     grade: MergeRequestGrade | null,
   ): Promise<ProjectMergeRequest | undefined> {
-    await this.ensureLoaded();
-    const mrs = this.data.mergeRequests[projectId];
-    const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
-    const mr = mrs?.[idx];
-    if (!mrs || !mr) return undefined;
+    return this.storage.update(async (draft, save) => {
+      const mrs = draft.mergeRequests[projectId];
+      const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
+      const mr = mrs?.[idx];
+      if (!mrs || !mr) return undefined;
 
-    const { grade: _old, ...rest } = mr;
-    const updated: ProjectMergeRequest = grade ? { ...rest, grade } : rest;
-    mrs[idx] = {
-      ...updated,
-      updatedAt: new Date().toISOString() as IsoTimestamp,
-    };
-    await this.persist();
-    return mrs[idx];
+      const { grade: _old, ...rest } = mr;
+      const updated: ProjectMergeRequest = grade ? { ...rest, grade } : rest;
+      mrs[idx] = {
+        ...updated,
+        updatedAt: new Date().toISOString() as IsoTimestamp,
+      };
+      save();
+      return mrs[idx];
+    });
   }
 
   async setMergeRequestAiUsage(
@@ -799,14 +822,15 @@ export class ProjectStore {
     mergeRequestId: string,
     aiUsage: MergeRequestAiUsage,
   ): Promise<ProjectMergeRequest | undefined> {
-    await this.ensureLoaded();
-    const mrs = this.data.mergeRequests[projectId];
-    const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
-    const mr = mrs?.[idx];
-    if (!mrs || !mr) return undefined;
-    mrs[idx] = { ...mr, aiUsage };
-    await this.persist();
-    return mrs[idx];
+    return this.storage.update(async (draft, save) => {
+      const mrs = draft.mergeRequests[projectId];
+      const idx = mrs ? mrs.findIndex((m) => m.id === mergeRequestId) : -1;
+      const mr = mrs?.[idx];
+      if (!mrs || !mr) return undefined;
+      mrs[idx] = { ...mr, aiUsage };
+      save();
+      return mrs[idx];
+    });
   }
 
   /** Developers who authored MRs in this project, with their grade summary. */
@@ -818,7 +842,7 @@ export class ProjectStore {
       averageGrade?: number | undefined;
     }[]
   > {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const project = this.data.projects[projectId];
     if (!project) return [];
 
@@ -848,17 +872,18 @@ export class ProjectStore {
   }
 
   async deleteProject(id: string): Promise<boolean> {
-    await this.ensureLoaded();
-    const project = this.data.projects[id];
-    if (!project) return false;
+    return this.storage.update(async (draft, save) => {
+      const project = draft.projects[id];
+      if (!project) return false;
 
-    const key = `${project.gitHost.toLowerCase()}/${project.repositoryPath.toLowerCase()}`;
-    delete this.data.projects[id];
-    delete this.data.identityIndex[key];
-    delete this.data.mergeRequests[id];
-    delete this.data.reviews[id];
+      const key = `${project.gitHost.toLowerCase()}/${project.repositoryPath.toLowerCase()}`;
+      delete draft.projects[id];
+      delete draft.identityIndex[key];
+      delete draft.mergeRequests[id];
+      delete draft.reviews[id];
 
-    await this.persist();
-    return true;
+      save();
+      return true;
+    });
   }
 }

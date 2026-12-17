@@ -1,3 +1,4 @@
+import { readDocument } from "../postgres-store.js";
 /**
  * Persistent User Store & RBAC Entity Management.
  *
@@ -14,6 +15,7 @@
  *  - Atomic file writes for crash safety.
  */
 
+import { AtomicJson } from "../atomic-json.js";
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -28,36 +30,29 @@ export class UserStore {
   private readonly filePath: string;
   private readonly dirPath: string;
   private users: Record<string, User> = {};
-  private loaded = false;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly storage = new AtomicJson<Record<string, User>>(
+    () => this.load(),
+    () => ({ ...this.users }),
+    draft => { this.users = draft; },
+    () => this.filePath,
+    draft => ({ users: draft }),
+  );
 
   constructor(storageDir = "./.data") {
     this.dirPath = path.resolve(storageDir);
     this.filePath = path.join(this.dirPath, "users.json");
   }
 
-  private async ensureLoaded(): Promise<void> {
-    if (this.loaded) return;
+  private async load(): Promise<void> {
     try {
       await fs.mkdir(this.dirPath, { recursive: true });
-      const raw = await fs.readFile(this.filePath, "utf-8");
+      const raw = await readDocument(this.filePath);
       const parsed: UsersFileSchema = JSON.parse(raw);
       this.users = parsed.users || {};
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       this.users = {};
     }
-    this.loaded = true;
-  }
-
-  private async persist(): Promise<void> {
-    this.writeQueue = this.writeQueue.then(async () => {
-      await fs.mkdir(this.dirPath, { recursive: true });
-      const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
-      const payload: UsersFileSchema = { users: this.users };
-      await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), "utf-8");
-      await fs.rename(tmpPath, this.filePath);
-    });
-    return this.writeQueue;
   }
 
   static toSafeUser(user: User): SafeUser {
@@ -69,7 +64,7 @@ export class UserStore {
    * Returns true if no users exist in the database (First Run condition).
    */
   async isFirstRun(): Promise<boolean> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     return Object.keys(this.users).length === 0;
   }
 
@@ -82,91 +77,93 @@ export class UserStore {
     email: string;
     password: string;
   }): Promise<SafeUser> {
-    await this.ensureLoaded();
-    if (Object.keys(this.users).length > 0) {
-      const err = new Error("First-run setup is permanently unavailable because an administrator already exists.");
-      (err as any).status = 403;
-      (err as any).code = "SETUP_ALREADY_COMPLETED";
-      throw err;
-    }
+    return this.storage.update(async (draft, save) => {
+      if (Object.keys(draft).length > 0) {
+        const err = new Error("First-run setup is permanently unavailable because an administrator already exists.");
+        (err as any).status = 403;
+        (err as any).code = "SETUP_ALREADY_COMPLETED";
+        throw err;
+      }
 
-    const email = params.email.trim().toLowerCase();
-    if (!email || !email.includes("@")) {
-      const err = new Error("A valid email address is required.");
-      (err as any).status = 400;
-      throw err;
-    }
+      const email = params.email.trim().toLowerCase();
+      if (!email || !email.includes("@")) {
+        const err = new Error("A valid email address is required.");
+        (err as any).status = 400;
+        throw err;
+      }
 
-    if (!params.password || params.password.length < 8) {
-      const err = new Error("Password must be at least 8 characters long.");
-      (err as any).status = 400;
-      throw err;
-    }
+      if (!params.password || params.password.length < 8) {
+        const err = new Error("Password must be at least 8 characters long.");
+        (err as any).status = 400;
+        throw err;
+      }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const userId = `user_${Date.now()}_${randomBytes(4).toString("hex")}`;
-    const passwordHash = await hashPassword(params.password);
+      const now = new Date().toISOString() as IsoTimestamp;
+      const userId = `user_${Date.now()}_${randomBytes(4).toString("hex")}`;
+      const passwordHash = await hashPassword(params.password);
 
-    const user: User = {
-      id: userId,
-      name: params.name.trim() || "Administrator",
-      email,
-      passwordHash,
-      role: "ADMIN",
-      status: "ACTIVE",
-      createdAt: now,
-      updatedAt: now,
-    };
+      const user: User = {
+        id: userId,
+        name: params.name.trim() || "Administrator",
+        email,
+        passwordHash,
+        role: "ADMIN",
+        status: "ACTIVE",
+        createdAt: now,
+        updatedAt: now,
+      };
 
-    this.users[userId] = user;
-    await this.persist();
-    return UserStore.toSafeUser(user);
+      draft[userId] = user;
+      save();
+      return UserStore.toSafeUser(user);
+    });
   }
 
   /**
    * Authenticate a user by email/username and password.
    */
   async authenticate(login: string, password: string): Promise<SafeUser | null> {
-    await this.ensureLoaded();
-    const normalized = login.trim().toLowerCase();
-    const user = Object.values(this.users).find(
-      (u) => u.email.toLowerCase() === normalized
-    );
+    return this.storage.update(async (draft, save) => {
+      const normalized = login.trim().toLowerCase();
+      const user = Object.values(draft).find(
+        (u) => u.email.toLowerCase() === normalized
+      );
 
-    if (!user) {
-      return null;
-    }
+      if (!user) {
+        return null;
+      }
 
-    if (user.status === "DISABLED") {
-      const err = new Error("This account is currently disabled. Please contact your system administrator.");
-      (err as any).status = 403;
-      (err as any).code = "ACCOUNT_DISABLED";
-      throw err;
-    }
+      if (user.status === "DISABLED") {
+        const err = new Error("This account is currently disabled. Please contact your system administrator.");
+        (err as any).status = 403;
+        (err as any).code = "ACCOUNT_DISABLED";
+        throw err;
+      }
 
-    const isValid = await verifyPassword(password, user.passwordHash);
-    if (!isValid) {
-      return null;
-    }
+      const isValid = await verifyPassword(password, user.passwordHash);
+      if (!isValid) {
+        return null;
+      }
 
-    // Update lastLoginAt
-    const now = new Date().toISOString() as IsoTimestamp;
-    const updated: User = {
-      ...user,
-      lastLoginAt: now,
-      updatedAt: now,
-    };
-    this.users[user.id] = updated;
-    await this.persist();
+      // Update lastLoginAt
+      const now = new Date().toISOString() as IsoTimestamp;
+      const updated: User = {
+        ...user,
+        lastLoginAt: now,
+        updatedAt: now,
+      };
+      draft[user.id] = updated;
+      save();
 
-    return UserStore.toSafeUser(updated);
+      return UserStore.toSafeUser(updated);
+    });
   }
 
   /**
    * List all users without sensitive hashes.
    */
   async listUsers(): Promise<SafeUser[]> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     return Object.values(this.users)
       .map(UserStore.toSafeUser)
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
@@ -176,7 +173,7 @@ export class UserStore {
    * Get safe user by ID.
    */
   async getUserById(id: string): Promise<SafeUser | null> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     const user = this.users[id];
     return user ? UserStore.toSafeUser(user) : null;
   }
@@ -185,7 +182,7 @@ export class UserStore {
    * Internal lookup with password hash for password change workflows.
    */
   async getInternalUserById(id: string): Promise<User | null> {
-    await this.ensureLoaded();
+    await this.storage.ready();
     return this.users[id] || null;
   }
 
@@ -200,49 +197,50 @@ export class UserStore {
     status?: UserStatus;
     avatar?: string;
   }): Promise<SafeUser> {
-    await this.ensureLoaded();
-    const email = params.email.trim().toLowerCase();
-    if (!email || !email.includes("@")) {
-      const err = new Error("A valid email address is required.");
-      (err as any).status = 400;
-      throw err;
-    }
+    return this.storage.update(async (draft, save) => {
+      const email = params.email.trim().toLowerCase();
+      if (!email || !email.includes("@")) {
+        const err = new Error("A valid email address is required.");
+        (err as any).status = 400;
+        throw err;
+      }
 
-    const exists = Object.values(this.users).some(
-      (u) => u.email.toLowerCase() === email
-    );
-    if (exists) {
-      const err = new Error(`A user with email "${email}" already exists.`);
-      (err as any).status = 409;
-      (err as any).code = "EMAIL_ALREADY_EXISTS";
-      throw err;
-    }
+      const exists = Object.values(draft).some(
+        (u) => u.email.toLowerCase() === email
+      );
+      if (exists) {
+        const err = new Error(`A user with email "${email}" already exists.`);
+        (err as any).status = 409;
+        (err as any).code = "EMAIL_ALREADY_EXISTS";
+        throw err;
+      }
 
-    if (!params.password || params.password.length < 8) {
-      const err = new Error("Password must be at least 8 characters long.");
-      (err as any).status = 400;
-      throw err;
-    }
+      if (!params.password || params.password.length < 8) {
+        const err = new Error("Password must be at least 8 characters long.");
+        (err as any).status = 400;
+        throw err;
+      }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const userId = `user_${Date.now()}_${randomBytes(4).toString("hex")}`;
-    const passwordHash = await hashPassword(params.password);
+      const now = new Date().toISOString() as IsoTimestamp;
+      const userId = `user_${Date.now()}_${randomBytes(4).toString("hex")}`;
+      const passwordHash = await hashPassword(params.password);
 
-    const user: User = {
-      id: userId,
-      name: params.name.trim(),
-      email,
-      passwordHash,
-      role: params.role || "MEMBER",
-      status: params.status || "ACTIVE",
-      avatar: params.avatar,
-      createdAt: now,
-      updatedAt: now,
-    };
+      const user: User = {
+        id: userId,
+        name: params.name.trim(),
+        email,
+        passwordHash,
+        role: params.role || "MEMBER",
+        status: params.status || "ACTIVE",
+        avatar: params.avatar,
+        createdAt: now,
+        updatedAt: now,
+      };
 
-    this.users[userId] = user;
-    await this.persist();
-    return UserStore.toSafeUser(user);
+      draft[userId] = user;
+      save();
+      return UserStore.toSafeUser(user);
+    });
   }
 
   /**
@@ -252,45 +250,46 @@ export class UserStore {
     id: string,
     updates: { name?: string; email?: string; avatar?: string }
   ): Promise<SafeUser> {
-    await this.ensureLoaded();
-    const user = this.users[id];
-    if (!user) {
-      const err = new Error(`User "${id}" not found.`);
-      (err as any).status = 404;
-      throw err;
-    }
-
-    let email = user.email;
-    if (updates.email && updates.email.trim()) {
-      const normalized = updates.email.trim().toLowerCase();
-      if (!normalized.includes("@")) {
-        const err = new Error("A valid email address is required.");
-        (err as any).status = 400;
+    return this.storage.update(async (draft, save) => {
+      const user = draft[id];
+      if (!user) {
+        const err = new Error(`User "${id}" not found.`);
+        (err as any).status = 404;
         throw err;
       }
-      const duplicate = Object.values(this.users).find(
-        (u) => u.id !== id && u.email.toLowerCase() === normalized
-      );
-      if (duplicate) {
-        const err = new Error(`A user with email "${normalized}" already exists.`);
-        (err as any).status = 409;
-        throw err;
+
+      let email = user.email;
+      if (updates.email && updates.email.trim()) {
+        const normalized = updates.email.trim().toLowerCase();
+        if (!normalized.includes("@")) {
+          const err = new Error("A valid email address is required.");
+          (err as any).status = 400;
+          throw err;
+        }
+        const duplicate = Object.values(draft).find(
+          (u) => u.id !== id && u.email.toLowerCase() === normalized
+        );
+        if (duplicate) {
+          const err = new Error(`A user with email "${normalized}" already exists.`);
+          (err as any).status = 409;
+          throw err;
+        }
+        email = normalized;
       }
-      email = normalized;
-    }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const updated: User = {
-      ...user,
-      name: updates.name !== undefined ? updates.name.trim() : user.name,
-      email,
-      avatar: updates.avatar !== undefined ? updates.avatar : user.avatar,
-      updatedAt: now,
-    };
+      const now = new Date().toISOString() as IsoTimestamp;
+      const updated: User = {
+        ...user,
+        name: updates.name !== undefined ? updates.name.trim() : user.name,
+        email,
+        avatar: updates.avatar !== undefined ? updates.avatar : user.avatar,
+        updatedAt: now,
+      };
 
-    this.users[id] = updated;
-    await this.persist();
-    return UserStore.toSafeUser(updated);
+      draft[id] = updated;
+      save();
+      return UserStore.toSafeUser(updated);
+    });
   }
 
   /**
@@ -306,122 +305,126 @@ export class UserStore {
    * Enable or disable a user. Prevents disabling the last remaining administrator.
    */
   async setUserStatus(id: string, status: UserStatus): Promise<SafeUser> {
-    await this.ensureLoaded();
-    const user = this.users[id];
-    if (!user) {
-      const err = new Error(`User "${id}" not found.`);
-      (err as any).status = 404;
-      throw err;
-    }
-
-    if (user.role === "ADMIN" && status === "DISABLED") {
-      const remainingAdmins = this.getActiveAdminCount(id);
-      if (remainingAdmins === 0) {
-        const err = new Error("Cannot disable the last active administrator.");
-        (err as any).status = 400;
-        (err as any).code = "CANNOT_DISABLE_LAST_ADMIN";
+    return this.storage.update(async (draft, save) => {
+      const user = draft[id];
+      if (!user) {
+        const err = new Error(`User "${id}" not found.`);
+        (err as any).status = 404;
         throw err;
       }
-    }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const updated: User = {
-      ...user,
-      status,
-      updatedAt: now,
-    };
+      if (user.role === "ADMIN" && status === "DISABLED") {
+        const remainingAdmins = this.getActiveAdminCount(id);
+        if (remainingAdmins === 0) {
+          const err = new Error("Cannot disable the last active administrator.");
+          (err as any).status = 400;
+          (err as any).code = "CANNOT_DISABLE_LAST_ADMIN";
+          throw err;
+        }
+      }
 
-    this.users[id] = updated;
-    await this.persist();
-    return UserStore.toSafeUser(updated);
+      const now = new Date().toISOString() as IsoTimestamp;
+      const updated: User = {
+        ...user,
+        status,
+        updatedAt: now,
+      };
+
+      draft[id] = updated;
+      save();
+      return UserStore.toSafeUser(updated);
+    });
   }
 
   /**
    * Change user role. Prevents demoting the last remaining active administrator.
    */
   async setUserRole(id: string, role: UserRole): Promise<SafeUser> {
-    await this.ensureLoaded();
-    const user = this.users[id];
-    if (!user) {
-      const err = new Error(`User "${id}" not found.`);
-      (err as any).status = 404;
-      throw err;
-    }
-
-    if (user.role === "ADMIN" && role !== "ADMIN") {
-      const remainingAdmins = this.getActiveAdminCount(id);
-      if (remainingAdmins === 0) {
-        const err = new Error("Cannot demote the last active administrator.");
-        (err as any).status = 400;
-        (err as any).code = "CANNOT_DEMOTE_LAST_ADMIN";
+    return this.storage.update(async (draft, save) => {
+      const user = draft[id];
+      if (!user) {
+        const err = new Error(`User "${id}" not found.`);
+        (err as any).status = 404;
         throw err;
       }
-    }
 
-    const now = new Date().toISOString() as IsoTimestamp;
-    const updated: User = {
-      ...user,
-      role,
-      updatedAt: now,
-    };
+      if (user.role === "ADMIN" && role !== "ADMIN") {
+        const remainingAdmins = this.getActiveAdminCount(id);
+        if (remainingAdmins === 0) {
+          const err = new Error("Cannot demote the last active administrator.");
+          (err as any).status = 400;
+          (err as any).code = "CANNOT_DEMOTE_LAST_ADMIN";
+          throw err;
+        }
+      }
 
-    this.users[id] = updated;
-    await this.persist();
-    return UserStore.toSafeUser(updated);
+      const now = new Date().toISOString() as IsoTimestamp;
+      const updated: User = {
+        ...user,
+        role,
+        updatedAt: now,
+      };
+
+      draft[id] = updated;
+      save();
+      return UserStore.toSafeUser(updated);
+    });
   }
 
   /**
    * Reset user password (admin operation or self change).
    */
   async resetPassword(id: string, newPassword: string): Promise<void> {
-    await this.ensureLoaded();
-    const user = this.users[id];
-    if (!user) {
-      const err = new Error(`User "${id}" not found.`);
-      (err as any).status = 404;
-      throw err;
-    }
+    return this.storage.update(async (draft, save) => {
+      const user = draft[id];
+      if (!user) {
+        const err = new Error(`User "${id}" not found.`);
+        (err as any).status = 404;
+        throw err;
+      }
 
-    if (!newPassword || newPassword.length < 8) {
-      const err = new Error("Password must be at least 8 characters long.");
-      (err as any).status = 400;
-      throw err;
-    }
+      if (!newPassword || newPassword.length < 8) {
+        const err = new Error("Password must be at least 8 characters long.");
+        (err as any).status = 400;
+        throw err;
+      }
 
-    const passwordHash = await hashPassword(newPassword);
-    const now = new Date().toISOString() as IsoTimestamp;
-    this.users[id] = {
-      ...user,
-      passwordHash,
-      updatedAt: now,
-    };
+      const passwordHash = await hashPassword(newPassword);
+      const now = new Date().toISOString() as IsoTimestamp;
+      draft[id] = {
+        ...user,
+        passwordHash,
+        updatedAt: now,
+      };
 
-    await this.persist();
+      save();
+    });
   }
 
   /**
    * Delete a user. Prevents deleting the last remaining administrator.
    */
   async deleteUser(id: string): Promise<void> {
-    await this.ensureLoaded();
-    const user = this.users[id];
-    if (!user) {
-      const err = new Error(`User "${id}" not found.`);
-      (err as any).status = 404;
-      throw err;
-    }
-
-    if (user.role === "ADMIN") {
-      const remainingAdmins = this.getActiveAdminCount(id);
-      if (remainingAdmins === 0) {
-        const err = new Error("Cannot delete the last remaining administrator.");
-        (err as any).status = 400;
-        (err as any).code = "CANNOT_DELETE_LAST_ADMIN";
+    return this.storage.update(async (draft, save) => {
+      const user = draft[id];
+      if (!user) {
+        const err = new Error(`User "${id}" not found.`);
+        (err as any).status = 404;
         throw err;
       }
-    }
 
-    delete this.users[id];
-    await this.persist();
+      if (user.role === "ADMIN") {
+        const remainingAdmins = this.getActiveAdminCount(id);
+        if (remainingAdmins === 0) {
+          const err = new Error("Cannot delete the last remaining administrator.");
+          (err as any).status = 400;
+          (err as any).code = "CANNOT_DELETE_LAST_ADMIN";
+          throw err;
+        }
+      }
+
+      delete draft[id];
+      save();
+    });
   }
 }

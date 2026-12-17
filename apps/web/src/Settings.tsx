@@ -1,3 +1,4 @@
+import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect } from "react";
 
 export interface AIProviderConfig {
@@ -109,9 +110,10 @@ function migrateGitConnections(cfg: AppConfig): AppConfig {
 }
 
 export function useAppConfig() {
+  const storage = useAccountStorage();
   const [config, setConfig] = useState<AppConfig>(() => {
     try {
-      const stored = localStorage.getItem("ai-review-config");
+      const stored = storage.getItem("ai-review-config");
       if (stored) return migrateGitConnections({ ...DEFAULT_CONFIG, ...JSON.parse(stored) });
     } catch {
       // ignore
@@ -120,7 +122,7 @@ export function useAppConfig() {
   });
 
   useEffect(() => {
-    localStorage.setItem("ai-review-config", JSON.stringify(config));
+    storage.setItem("ai-review-config", JSON.stringify(config));
   }, [config]);
 
   return [config, setConfig] as const;

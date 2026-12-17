@@ -11,6 +11,7 @@
  * drop in without changing any caller.
  */
 
+export { fetchLlm, allowedLlmDestination } from "./destination.js";
 export { MockLLMProvider } from "./mock-provider.js";
 export {
   OpenAICompatibleProvider,

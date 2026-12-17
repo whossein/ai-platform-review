@@ -1,3 +1,4 @@
+import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect, useMemo } from "react";
 import {
   FolderGit2,
@@ -82,6 +83,7 @@ export function ProjectsView({
   const [projectDetails, setProjectDetails] = useState<ProjectDetailsResponse | null>(null);
   const [localTab, setLocalTab] = useState<ProjectSubTab>("mrs");
   const activeTab = subTab ?? localTab;
+  const storage = useAccountStorage();
   const [appConfig] = useAppConfig();
 
   const updateMergeRequest = (updated: ProjectMergeRequest) => {
@@ -252,7 +254,7 @@ export function ProjectsView({
           editInstructions,
           {
             english: optimizeEnglish,
-            env: buildEnvOverrides(appConfig, localStorage.getItem("rv_language") || "en", projectDetails.project.repositoryUrl),
+            env: buildEnvOverrides(appConfig, storage.getItem("rv_language") || "en", projectDetails.project.repositoryUrl),
           },
         ),
       );
@@ -1024,7 +1026,7 @@ export function ProjectsView({
                               <MergeRequestAiUsage
                                 mr={mr}
                                 canEstimate={canGradeMergeRequests(projectDetails.userRole)}
-                                getEnv={() => buildEnvOverrides(appConfig, localStorage.getItem("rv_language") || "en", mr.url)}
+                                getEnv={() => buildEnvOverrides(appConfig, storage.getItem("rv_language") || "en", mr.url)}
                                 onUpdated={updateMergeRequest}
                               />
                             </div>

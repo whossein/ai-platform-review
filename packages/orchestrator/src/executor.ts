@@ -40,13 +40,13 @@ import { anchorIssues } from "./diff-anchor.js";
 
 /**
  * Conservative fallback rate (USD per 1M tokens) for models absent from the
- * price table, so the dollar budget still counts their spend. Deliberately
- * above the $2/1M reservation estimate used in `runAgent`.
+ * price table, so the dollar budget still counts their spend.
  */
 export const FALLBACK_INPUT_COST_PER_1M = 5;
 export const FALLBACK_OUTPUT_COST_PER_1M = 15;
 
 export interface ModelPricing {
+  readonly estimated?: boolean;
   readonly inputCostPer1M: number;
   readonly outputCostPer1M: number;
 }
@@ -154,6 +154,14 @@ export class ReviewStageExecutor implements StageExecutor {
     }
   }
 
+  private estimateCost(tokens: number): number {
+    // The router picks the final model later. Avoid excluding cheaper candidates.
+    const prices = Array.from(this.ctx.pricing.values());
+    const rate = prices.length ? Math.min(...prices.map(p => Math.min(p.inputCostPer1M, p.outputCostPer1M)))
+      : FALLBACK_INPUT_COST_PER_1M;
+    return tokens * rate / 1e6;
+  }
+
   private async executeRules(): AsyncResult<StageOutcome> {
     const filesToScan: { path: string; text: string }[] = [];
     if (this.ctx.files && this.ctx.files.length > 0) {
@@ -257,7 +265,7 @@ export class ReviewStageExecutor implements StageExecutor {
       1000,
       this.ctx.slice.estimatedTokens + 800,
     );
-    const estimatedDollars = (estimatedTokens / 1_000_000) * 2.0; // conservative estimate
+    const estimatedDollars = this.estimateCost(estimatedTokens);
 
     // Pre-execution budget reservation
     const reservation = this.ctx.reservableGuard.reserve({
@@ -312,7 +320,7 @@ export class ReviewStageExecutor implements StageExecutor {
       const totalTokens = promptTokens + completionTokens;
 
       const price = value.model ? this.ctx.pricing.get(value.model) : undefined;
-      const costEstimated = !price;
+      const costEstimated = !price || price.estimated;
       const costUsd =
         (promptTokens / 1_000_000) *
           (price?.inputCostPer1M ?? FALLBACK_INPUT_COST_PER_1M) +
@@ -411,7 +419,7 @@ export class ReviewStageExecutor implements StageExecutor {
     const estimatedTokens = estimateDedupTokens(critiqued, groups);
     const reservation = this.ctx.reservableGuard.reserve({
       tokens: estimatedTokens,
-      dollars: (estimatedTokens / 1_000_000) * 2.0,
+      dollars: this.estimateCost(estimatedTokens),
     });
     if (!reservation.ok) return critiqued;
 
@@ -447,7 +455,7 @@ export class ReviewStageExecutor implements StageExecutor {
       promptTokens,
       completionTokens,
       costUsd,
-      ...(price ? {} : { costEstimated: true }),
+      ...(price && !price.estimated ? {} : { costEstimated: true }),
       cacheHits: 0,
       cacheMisses: 0,
     });
