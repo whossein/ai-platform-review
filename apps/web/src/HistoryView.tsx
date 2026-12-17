@@ -1,3 +1,4 @@
+import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect } from "react";
 import {
   Trash2,
@@ -314,21 +315,22 @@ function HistoryCard({
 }
 
 export function HistoryView() {
+  const storage = useAccountStorage();
   const [history, setHistory] = useState<HistoryRecord[]>([]);
 
   useEffect(() => {
-    setHistory(getHistory());
+    setHistory(getHistory(storage));
   }, []);
 
   function handleClearAll() {
     if (confirm("Are you sure you want to clear all review history?")) {
-      clearHistory();
+      clearHistory(storage);
       setHistory([]);
     }
   }
 
   function handleDelete(id: string) {
-    deleteHistoryItem(id);
+    deleteHistoryItem(storage, id);
     setHistory(history.filter((h) => h.id !== id));
   }
 

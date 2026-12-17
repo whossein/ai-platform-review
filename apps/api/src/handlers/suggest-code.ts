@@ -12,12 +12,12 @@ import {
   FetchHttpClient,
   GitLabProvider,
   resolveDiffInput,
-  baseUrlFromChangeRequestUrl,
+  gitlabBase,
   parseChangeRequestUrl,
 } from "@ai-review/git";
 import { buildEffectiveEnv } from "./client-env.js";
 import { providersFromEnv } from "@ai-review/llm";
-import { trimTrailingSlashes } from "@ai-review/shared";
+
 
 const CONTEXT_RADIUS = 15;
 const MAX_REPLACE_LINES = 60;
@@ -119,9 +119,7 @@ async function resolveGitLab(
   const merged = buildEffectiveEnv(process.env, env, { targetUrl: mrUrl });
   const token = merged["GITLAB_TOKEN"] || merged["GIT_TOKEN"];
   if (!token) throw new Error("GITLAB_TOKEN is not configured in settings or environment");
-  const baseUrl = trimTrailingSlashes(
-    merged["GITLAB_BASE_URL"] || baseUrlFromChangeRequestUrl(mrUrl) || "https://gitlab.com",
-  );
+  const baseUrl = gitlabBase(mrUrl);
 
   const provider = new GitLabProvider(new FetchHttpClient(), { baseUrl, token });
   const mr = await provider.getChangeRequest(ref);
@@ -141,7 +139,7 @@ async function fetchRawFile(ctx: GitLabCtx, file: string): Promise<string> {
   const url =
     `${ctx.baseUrl}/api/v4/projects/${project}/repository/files/` +
     `${encodeURIComponent(filePath(file))}/raw?ref=${encodeURIComponent(ctx.sourceBranch)}`;
-  const res = await fetch(url, { headers: { "private-token": ctx.token } });
+  const res = await fetch(url, { redirect: "error", headers: { "private-token": ctx.token } });
   if (!res.ok) {
     throw new Error(`Could not read ${file} from branch ${ctx.sourceBranch} (HTTP ${res.status})`);
   }
@@ -408,6 +406,7 @@ export async function commitSuggestionHandler(
 
   const project = encodeURIComponent(ctx.ref.projectId);
   const res = await fetch(`${ctx.baseUrl}/api/v4/projects/${project}/repository/commits`, {
+    redirect: "error",
     method: "POST",
     headers: { "private-token": ctx.token, "content-type": "application/json" },
     body: JSON.stringify({

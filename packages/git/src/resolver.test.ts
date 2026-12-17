@@ -161,7 +161,7 @@ describe("resolveDiffInput latest MR", () => {
       new Response("{}", { status: 404 })) as unknown as typeof fetch;
     await expect(
       resolveDiffInput(
-        "https://gitlab.example.com/team/app/-/merge_requests/latest",
+        "https://gitlab.com/team/app/-/merge_requests/latest",
         {},
         failingFetch,
       ),

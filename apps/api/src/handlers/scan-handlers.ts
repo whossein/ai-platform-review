@@ -34,7 +34,7 @@ export async function startProjectScanHandler(
   }
   const token =
     tokenOverride ||
-    (await deps.security.credentialStore.getDecryptedToken(user.id, providerForHost(project.gitHost)));
+    (await deps.security.credentialStore.tokenForRepository(user.id, providerForHost(project.gitHost), project.repositoryUrl));
   // Remote only: never scan a server-side local path through the API.
   const { localPath: _ignored, ...remoteProject } = project as typeof project & { localPath?: string };
 

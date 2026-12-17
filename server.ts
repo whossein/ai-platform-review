@@ -1,3 +1,5 @@
+import { ReviewQueue, QueueFullError, type ReviewJob } from "./apps/api/src/review-queue.js";
+import { parseGitLabWebhook } from "./apps/api/src/handlers/gitlab-webhook.js";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import path from "path";
@@ -77,6 +79,7 @@ import {
 import { ProjectIndexStore, IndexJobManager } from "@ai-review/project-index";
 import { ProjectStore, instructionsForPrompt } from "./apps/api/src/project-store.js";
 import { ScanStore, ScanJobManager } from "./apps/api/src/scan-manager.js";
+import { gitActionAllowed, localWriteAllowed } from "./apps/api/src/security/action-policy.js";
 import { SecurityContext } from "./apps/api/src/security/index.js";
 
 /** Request with the signed-in user attached by requireAuth (or populateAuth on optional routes). */
@@ -139,10 +142,18 @@ async function startServer() {
     return registry;
   };
 
+  const databaseUrl = process.env.AI_REVIEW_DATABASE_URL;
+  if (databaseUrl) {
+    if (!process.env.CREDENTIAL_ENCRYPTION_KEY?.trim()) throw new Error("PostgreSQL requires CREDENTIAL_ENCRYPTION_KEY");
+    const { bindDatabase } = await import("./apps/api/src/postgres-store.js");
+    await bindDatabase(databaseUrl, "./.data");
+  }
+
   // Persistent storage injection at composition root
   const memoryStore = new PersistentMemoryStore("./.data/memory");
   const projectStore = new ProjectStore("./.data");
   const security = new SecurityContext("./.data");
+  await security.credentialStore.verifyEncryptionKey();
   const indexStore = new ProjectIndexStore("./.data/index");
   const indexJobs = new IndexJobManager(indexStore);
   const scanStore = new ScanStore("./.data/scans");
@@ -169,6 +180,16 @@ async function startServer() {
     }
     next();
   };
+
+  // Git destinations come from the repository URL and operator configuration.
+  app.use("/api", (req, _res, next) => {
+    for (const overrides of [req.body?.env, req.body?.envOverrides]) {
+      if (overrides && typeof overrides === "object") {
+        for (const key of ["GITLAB_BASE_URL", "GITHUB_BASE_URL", "GIT_BASE_URL"]) delete overrides[key];
+      }
+    }
+    next();
+  });
 
   const requireAuth = security.requireAuth();
   const requireAdmin = security.requireAdmin();
@@ -515,7 +536,7 @@ async function startServer() {
           try {
             const provider = result.project.gitHost.toLowerCase().includes("github") ? "github" : "gitlab";
             const key = provider === "github" ? "GITHUB_TOKEN" : "GITLAB_TOKEN";
-            const token = await security.credentialStore.getDecryptedToken(user.id, provider);
+            const token = await security.credentialStore.tokenForRepository(user.id, provider, result.mergeRequest.url);
             if (token && !gitEnv[key]) gitEnv[key] = token;
           } catch {
             // no stored credential
@@ -581,7 +602,7 @@ async function startServer() {
         try {
           const provider = details.project.gitHost.toLowerCase().includes("github") ? "github" : "gitlab";
           const key = provider === "github" ? "GITHUB_TOKEN" : "GITLAB_TOKEN";
-          const token = await security.credentialStore.getDecryptedToken(user.id, provider);
+          const token = await security.credentialStore.tokenForRepository(user.id, provider, details.project.repositoryUrl);
           if (token && !env[key]) env[key] = token;
         } catch {
           // no stored credential
@@ -836,8 +857,50 @@ async function startServer() {
   // CODE REVIEW & PIPELINE ROUTES
   // ==========================================
 
+  // UI hints only. Every write still runs its own authorization check.
+  app.post("/api/review-actions", requireAuth, async (req, res) => {
+    const denied = { publish: false, commit: false, local: false };
+    res.set("Cache-Control", "no-store");
+    const user = getUser(req);
+    if (user.role !== "ADMIN") return res.json(denied);
+    try {
+      const diff = typeof req.body?.diff === "string" ? req.body.diff : "";
+      if (!diff) return res.json({ ...denied, local: await localWriteAllowed(user, req.body?.localPath) });
+      const project = await projectStore.lookupRepository(diff);
+      const publish = await gitActionAllowed("publish", user, project, diff, false, security);
+      const commit = diff.includes("/-/merge_requests/") &&
+        await gitActionAllowed("commit", user, project, diff, false, security);
+      return res.json({ publish, commit, local: false });
+    } catch {
+      return res.json(denied);
+    }
+  });
+
+  // Resolve authorization against the URL actually used by the Git provider.
+  const gitGuard = (action: "read" | "publish" | "commit"): express.RequestHandler =>
+    async (req, res, next) => {
+      try {
+        const diff = req.body?.diff;
+        if (typeof diff !== "string") return res.sendStatus(400);
+        const project = await projectStore.lookupRepository(diff);
+        if (!await gitActionAllowed(action, getUser(req), project, diff,
+          req.body?.options?.approveWhenClean === true, security)) return res.sendStatus(403);
+        next();
+      } catch {
+        res.sendStatus(403);
+      }
+    };
+
   app.post("/api/estimate", requireAuth, async (req, res) => {
     try {
+      const diff = req.body?.diff;
+      if (typeof diff === "string" && /^https?:\/\//i.test(diff.trim())) {
+        const target = await projectStore.lookupRepository(diff.trim());
+        if ((req.body.projectId && target?.id !== req.body.projectId) ||
+          (target && !await security.canAccessProject(getUser(req), target.id, "project:review"))) {
+          return res.sendStatus(403);
+        }
+      }
       // With a project the estimate follows its settings (switched-off specialists, guidelines).
       let project: Project | undefined;
       if (typeof req.body?.projectId === "string") {
@@ -873,62 +936,74 @@ async function startServer() {
       const err = caught as HttpError;
       const msg = err.message || "internal error";
       const isClientError = msg.includes("required") || msg.includes("invalid");
-      res.status(isClientError ? 400 : 500).json({ error: msg });
+      res.status(err.status === 403 ? 403 : isClientError ? 400 : 500).json({ error: msg });
     }
   });
 
+  // Process-local counts only. Do not record prompts, project names, tokens or URLs.
+  const reviews = { active: 0, peak: 0, completed: 0, denied: 0, failed: 0, busy: 0, totalMs: 0 };
+  const maxActive = Number(process.env.AI_REVIEW_MAX_ACTIVE_REVIEWS ?? 8);
+  if (!Number.isSafeInteger(maxActive) || maxActive < 1) throw new Error("Invalid AI_REVIEW_MAX_ACTIVE_REVIEWS");
+  app.get("/api/admin/review-metrics", requireAdmin, (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ ...reviews, maxActive, uptimeSeconds: Math.floor(process.uptime()) });
+  });
+
   app.post("/api/review", requireAuth, async (req, res) => {
+    if (reviews.active >= maxActive) {
+      reviews.busy++;
+      res.set("Retry-After", "5");
+      return res.status(429).json({ code: "REVIEW_BUSY", error: "Review capacity reached. Please retry." });
+    }
     try {
-      const diffStr = (req.body?.diff || "").trim();
-      const user = getUser(req);
+      res.json(await runAuthorizedReview(req.body,getUser(req)));
+    } catch (caught: unknown) {
+      const err=caught as HttpError;
+      const message=err.message || "Review failed";
+      res.status(err.status===403 ? 403 : /required|invalid/i.test(message)?400:500).json({error:message});
+    }
+  });
+
+  async function runAuthorizedReview(body: express.Request["body"], user: SafeUser) {
+    const startedAt = performance.now();
+    reviews.active++;
+    reviews.peak = Math.max(reviews.active, reviews.peak);
+    try {
+      const diffStr = (body?.diff || "").trim();
+
 
       // Pre-resolve project to inject custom system instructions and guidelines into AI context
       let preProject: Project | undefined = undefined;
       let preMr: ProjectMergeRequest | undefined = undefined;
-      try {
-        if (req.body?.projectId) {
-          const fetched = await projectStore.getProject(req.body.projectId);
-          if (fetched) {
-            preProject = fetched.project;
-            // The client sends the MR id along with the project id; without it the
-            // review would not be linked to the MR (no suggested grade, no author).
-            preMr = fetched.mergeRequests.find((m) => m.id === req.body.mergeRequestId);
-            if (!preMr && /^https?:\/\//.test(diffStr)) {
-              preMr = (await projectStore.findOrCreateFromUrl(diffStr)).mergeRequest;
-            }
-          }
-        } else if (diffStr.startsWith("http://") || diffStr.startsWith("https://")) {
-          // Auto-registers the project and makes the caller its OWNER on first sight
-          const auto = await findOrCreateProjectHandler(projectStore, { url: diffStr }, security, user);
-          preProject = auto.project;
-          preMr = auto.mergeRequest;
+      if (body?.projectId !== undefined) {
+        const fetched = await projectStore.getProject(body.projectId);
+        if (!fetched || !await security.canAccessProject(user, fetched.project.id, "project:review")) {
+          throw Object.assign(new Error("Review access denied"), {status:403});
         }
-      } catch (e) {
-        console.warn("Pre-review project resolution notice:", e);
+        preProject = fetched.project;
+        preMr = fetched.mergeRequests.find(m => m.id === body.mergeRequestId);
+        if (body.mergeRequestId && !preMr) throw Object.assign(new Error("Review access denied"), {status:403});
       }
-
-      // Check project review permission if project identified and user authenticated
-      if (preProject && user) {
-        const canReview = await security.canAccessProject(user, preProject.id, "project:review");
-        if (!canReview) {
-          return res.status(403).json({
-            error: "Access denied: You do not have permission to run reviews on this project.",
-            code: "FORBIDDEN",
-          });
+      if (/^https?:\/\//i.test(diffStr)) {
+        if (preProject && (await projectStore.lookupRepository(diffStr))?.id !== preProject.id) {
+          throw Object.assign(new Error("Review access denied"), {status:403});
         }
+        if (preMr && preMr.url !== diffStr) throw Object.assign(new Error("Review access denied"), {status:403});
+        const auto = await findOrCreateProjectHandler(projectStore, { url: diffStr }, security, user);
+        preProject = auto.project;
+        preMr = auto.mergeRequest;
       }
 
       // Automatically inject the user's decrypted Git token for the repository's host.
       // GitHub hosts map to the github credential; every other host (including
       // self-hosted GitLab on a custom domain) uses the gitlab credential.
-      const reviewEnv = { ...(req.body?.env || req.body?.envOverrides || {}) };
+      const reviewEnv = { ...(body?.env || body?.envOverrides || {}) };
       if (user) {
         try {
           let host: string | undefined = preProject?.gitHost;
           if (!host && /^https?:\/\//.test(diffStr)) host = new URL(diffStr).host;
           if (host) {
             const provider = host.toLowerCase().includes("github") ? "github" : "gitlab";
-            const token = await security.credentialStore.getDecryptedToken(user.id, provider);
+            const token = await security.credentialStore.tokenForRepository(user.id, provider, /^https?:\/\//i.test(diffStr) ? diffStr : preProject!.repositoryUrl);
             const envKey = provider === "github" ? "GITHUB_TOKEN" : "GITLAB_TOKEN";
             if (token && !reviewEnv[envKey]) reviewEnv[envKey] = token;
           }
@@ -961,8 +1036,8 @@ async function startServer() {
       // Only the project's own instructions; the feedback digest is untrusted
       // and travels separately as `rejectedFeedback`.
       const customInstructions =
-        instructionsForPrompt(preProject) || req.body?.customInstructions || undefined;
-      const projectName = req.body?.projectName || preProject?.name;
+        instructionsForPrompt(preProject) || body?.customInstructions || undefined;
+      const projectName = body?.projectName || preProject?.name;
 
       if (user) {
         await security.auditStore.log({
@@ -981,10 +1056,10 @@ async function startServer() {
 
       const result = await reviewHandler(
         {
-          diff: req.body?.diff,
-          threshold: req.body?.threshold,
+          diff: body?.diff,
+          threshold: body?.threshold,
           env: reviewEnv,
-          selectedSpecialists: req.body?.selectedSpecialists,
+          selectedSpecialists: body?.selectedSpecialists,
           customInstructions,
           projectName,
           suppressedRules: preProject?.suppressedRules,
@@ -1019,11 +1094,7 @@ async function startServer() {
       let associatedMr: ProjectMergeRequest | undefined = preMr;
       try {
         if (diffStr.startsWith("http://") || diffStr.startsWith("https://")) {
-          if (!associatedProject) {
-            const auto = await projectStore.findOrCreateFromUrl(diffStr);
-            associatedProject = auto.project;
-            associatedMr = auto.mergeRequest;
-          }
+          if (!associatedProject) throw new Error("Missing authorized project");
           await attachMergeRequestMeta(projectStore, security, associatedProject.id, associatedMr, reviewEnv);
           await projectStore.recordReview({
             projectId: associatedProject.id,
@@ -1033,18 +1104,18 @@ async function startServer() {
             inputMode: "pr",
             result,
           });
-        } else if (req.body?.projectId) {
+        } else if (body?.projectId) {
           await projectStore.recordReview({
-            projectId: req.body.projectId,
-            mergeRequestId: req.body.mergeRequestId,
+            projectId: body.projectId,
+            mergeRequestId: body.mergeRequestId,
             model: reviewEnv?.AI_REVIEW_LLM_MODEL || reviewEnv?.AI_REVIEW_LLM_PROVIDER,
-            target: req.body.target || "Diff snippet",
-            inputMode: req.body.inputMode || "diff",
+            target: body.target || "Diff snippet",
+            inputMode: body.inputMode || "diff",
             result,
           });
         }
-      } catch (projErr) {
-        console.warn("Project association error:", projErr);
+      } catch {
+        throw new Error("Could not persist review history");
       }
 
       // Re-read the MR so the response carries the fresh author and suggested grade
@@ -1063,18 +1134,96 @@ async function startServer() {
         console.warn("Post-review MR refresh notice:", e);
       }
 
-      res.status(200).json({
+      reviews.completed++;
+      return {
         ...result,
         ...(associatedProject ? { project: associatedProject } : {}),
         ...(associatedMr ? { mergeRequest: associatedMr } : {}),
         ...(projectRole ? { projectRole } : {}),
-      });
-    } catch (caught: unknown) {
-      const err = caught as HttpError;
-      const msg = err.message || "internal error";
-      const isClientError = msg.includes("required") || msg.includes("invalid");
-      res.status(isClientError ? 400 : 500).json({ error: msg });
+      };
+    } catch (error) {
+      if ((error as HttpError).status===403) reviews.denied++;
+      else reviews.failed++;
+      throw error;
+    } finally {
+      reviews.active--;
+      reviews.totalMs+=Math.round(performance.now()-startedAt);
     }
+  }
+
+  const jobs = await ReviewQueue.open({
+    file: path.resolve(".data/review-jobs.json"),
+    concurrency: Math.min(maxActive, 2),
+  });
+  const publicJob = ({id,projectId,mrUrl,status,createdAt}: ReviewJob) => ({
+    id,projectId,mrUrl,status:status==="succeeded"?"completed":status,createdAt:new Date(createdAt).toISOString(),
+  });
+
+  async function queueTarget(user: SafeUser, url: string) {
+    if (!/^https?:\/\//.test(url) || url.length>2048) return;
+    const parsed = new URL(url);
+    if (parsed.search || parsed.hash || !/\/(?:-\/merge_requests|pull)\/\d+\/?$/.test(parsed.pathname)) return;
+    const origin = parsed.pathname.includes("/-/merge_requests/")
+      ? process.env.GITLAB_BASE_URL || "https://gitlab.com"
+      : process.env.GITHUB_BASE_URL || "https://github.com";
+    if (parsed.origin !== new URL(origin).origin) return;
+    const project = await projectStore.lookupRepository(url);
+    if (project && await gitActionAllowed("read",user,project,url,false,security)) return project;
+  }
+
+  await jobs.start(async job => {
+    while (reviews.active >= maxActive) await new Promise(resolve => setTimeout(resolve,100));
+    const user = await security.userStore.getUserById(job.userId);
+    if (!user || user.status !== "ACTIVE" ||
+        (await queueTarget(user,job.mrUrl))?.id !== job.projectId) throw Error("Review access denied");
+    while (reviews.active >= maxActive) await new Promise(resolve => setTimeout(resolve,100));
+    await runAuthorizedReview({ diff:job.mrUrl,projectId:job.projectId },user);
+  });
+
+  app.get("/api/review-jobs",requireAuth,async(req,res)=>{
+    try {
+      const list=await jobs.list(getUser(req).id);
+      res.set("Cache-Control","no-store").json({jobs:list.reverse().map(publicJob)});
+    } catch { res.sendStatus(503); }
+  });
+  app.post("/api/review-jobs",requireAuth,async(req,res)=>{
+    const user=getUser(req);
+    const mrUrl=req.body?.mrUrl;
+    if(typeof mrUrl!=="string" || !URL.canParse(mrUrl)) return res.sendStatus(400);
+    try {
+      const project=await queueTarget(user,mrUrl);
+      if(!project) return res.sendStatus(403);
+      const job=await jobs.enqueue({userId:user.id,projectId:project.id,mrUrl});
+      res.status(202).json({job:publicJob(job)});
+    } catch(error) { res.sendStatus(error instanceof QueueFullError ? 429 : 503); }
+  });
+  app.delete("/api/review-jobs/:id",requireAuth,async(req,res)=>{
+    try {
+      if(!await jobs.cancel(req.params.id,getUser(req).id)) return res.sendStatus(404);
+      res.json({cancelled:true});
+    } catch { res.sendStatus(503); }
+  });
+
+  // A single explicitly configured project and service account per webhook.
+  app.post("/api/hooks/gitlab",async(req,res)=>{
+    const {AI_REVIEW_HOOK_PROJECT_ID:id,AI_REVIEW_HOOK_USER_ID:actor,
+      AI_REVIEW_HOOK_GITLAB_ID:gitlabProjectId,AI_REVIEW_HOOK_SECRET:secret}=process.env;
+    if (!id || !actor || !gitlabProjectId || !secret) return res.sendStatus(404);
+    try {
+      const project=(await projectStore.getProject(id))?.project;
+      const user=await security.userStore.getUserById(actor);
+      if(!project || !user) return res.sendStatus(403);
+      const parsed=parseGitLabWebhook({
+        token:req.get("X-Gitlab-Token"),event:req.get("X-Gitlab-Event"),payload:req.body,secret,
+        project:{id,repositoryUrl:project.repositoryUrl,gitlabProjectId},
+        authorized:user.status==="ACTIVE" && await security.canAccessProject(user,project.id,"project:review")
+      });
+      if(parsed.kind==="rejected") return res.sendStatus(parsed.status);
+      if(parsed.kind==="ignored") return res.sendStatus(204);
+      if((await queueTarget(user,parsed.mergeRequestUrl))?.id!==id) return res.sendStatus(403);
+      const job=await jobs.enqueue({userId:actor,projectId:id,mrUrl:parsed.mergeRequestUrl,idempotencyKey:parsed.idempotencyKey});
+      res.status(202).json({id:job.id});
+    } catch(error) { res.sendStatus(error instanceof QueueFullError ? 429 : 503); }
   });
 
   app.post("/api/test-provider", requireAuth, async (req, res) => {
@@ -1111,7 +1260,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/publish", requireAuth, async (req, res) => {
+  app.post("/api/publish", requireAuth, gitGuard("publish"), async (req, res) => {
     try {
       const result = await publishHandler(req.body || {});
       res.status(200).json(result);
@@ -1121,7 +1270,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/code-context", requireAuth, async (req, res) => {
+  app.post("/api/code-context", requireAuth, gitGuard("read"), async (req, res) => {
     try {
       res.status(200).json(await codeContextHandler(req.body || {}));
     } catch (caught: unknown) {
@@ -1130,7 +1279,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/suggest-code", requireAuth, async (req, res) => {
+  app.post("/api/suggest-code", requireAuth, gitGuard("read"), async (req, res) => {
     try {
       res.status(200).json(await suggestCodeHandler(req.body || {}));
     } catch (caught: unknown) {
@@ -1139,7 +1288,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/commit-suggestion", requireAuth, async (req, res) => {
+  app.post("/api/commit-suggestion", requireAuth, gitGuard("commit"), async (req, res) => {
     try {
       res.status(200).json(await commitSuggestionHandler(req.body || {}));
     } catch (caught: unknown) {
@@ -1150,7 +1299,8 @@ async function startServer() {
 
   app.post("/api/apply-local", requireAuth, async (req, res) => {
     try {
-      const result = await applyLocalHandler(req.body || {});
+      if (!await localWriteAllowed(getUser(req), req.body?.localPath)) return res.sendStatus(403);
+      const result = await applyLocalHandler({ ...req.body, localPath: process.env.AI_REVIEW_LOCAL_ROOT! });
       res.status(200).json(result);
     } catch (caught: unknown) {
       const err = caught as HttpError;
@@ -1176,7 +1326,7 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, process.env.AI_REVIEW_LOCAL_ROOT ? "127.0.0.1" : "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 
@@ -1186,4 +1336,4 @@ async function startServer() {
   server.headersTimeout = 610_000;
 }
 
-startServer().catch(console.error);
+startServer().catch(() => { console.error("Server startup failed. Check configuration, storage and encryption key."); process.exit(1); });

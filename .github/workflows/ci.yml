@@ -39,7 +39,7 @@ jobs:
       - name: Typecheck
         run: npm run lint
       - name: Test
-        run: npm test
+        run: npm test && node --test scripts/release.test.mjs scripts/backup.test.mjs
       - name: Build
         run: npm run build
       # Boots dist/server.cjs against a fake GitLab + fake LLM; no secrets needed.

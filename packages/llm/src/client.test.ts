@@ -6,7 +6,7 @@
  * returns structured JSON findings from a diff without spending tokens.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type {
   Budget,
   LLMProvider,
@@ -281,6 +281,7 @@ describe("providersFromEnv with several entries", () => {
       seen.push(new Headers(init?.headers).get("authorization"));
       return new Response("nope", { status: 500 });
     };
+    vi.stubEnv("AI_REVIEW_LLM_ALLOWED_ORIGINS", "https://api.openai.com,http://localhost:11434");
     const original = globalThis.fetch;
     globalThis.fetch = fetchSpy as typeof fetch;
     try {
@@ -297,6 +298,7 @@ describe("providersFromEnv with several entries", () => {
       await other!.complete({ model: "m" as ModelId, messages: [] });
     } finally {
       globalThis.fetch = original;
+      vi.unstubAllEnvs();
     }
     expect(seen).toEqual(["Bearer active-key", null]);
   });

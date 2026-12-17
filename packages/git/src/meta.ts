@@ -1,3 +1,4 @@
+import { gitlabBase } from "./http.js";
 import type { MergeRequestAuthor } from "@ai-review/core";
 import { parseChangeRequestUrl, baseUrlFromChangeRequestUrl } from "./url.js";
 
@@ -26,10 +27,10 @@ export async function fetchChangeRequestMeta(
   try {
     if (ref.provider === "gitlab") {
       const token = env.GITLAB_TOKEN || env.GIT_TOKEN || "";
-      const base = env.GITLAB_BASE_URL || origin;
+      const base = gitlabBase(url);
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}`,
-        { headers: token ? { "private-token": token } : {} },
+        { redirect: "error", headers: token ? { "private-token": token } : {} },
       );
       if (!res.ok) return undefined;
       const mr = (await res.json()) as Record<string, any>;
@@ -63,7 +64,7 @@ export async function fetchChangeRequestMeta(
       if (token) headers["Authorization"] = `token ${token}`;
       const res = await fetchImpl(
         `${api}/repos/${ref.projectId}/pulls/${encodeURIComponent(ref.id)}`,
-        { headers },
+        { redirect: "error", headers },
       );
       if (!res.ok) return undefined;
       const pr = (await res.json()) as Record<string, any>;
@@ -103,10 +104,10 @@ export async function fetchChangeRequestCommitMessages(
   try {
     if (ref.provider === "gitlab") {
       const token = env.GITLAB_TOKEN || env.GIT_TOKEN || "";
-      const base = env.GITLAB_BASE_URL || origin;
+      const base = gitlabBase(url);
       const res = await fetchImpl(
         `${base}/api/v4/projects/${encodeURIComponent(ref.projectId)}/merge_requests/${encodeURIComponent(ref.id)}/commits?per_page=100`,
-        { headers: token ? { "private-token": token } : {} },
+        { redirect: "error", headers: token ? { "private-token": token } : {} },
       );
       if (!res.ok) return [];
       const list = (await res.json()) as Record<string, unknown>[];
@@ -122,7 +123,7 @@ export async function fetchChangeRequestCommitMessages(
       if (token) headers["Authorization"] = `token ${token}`;
       const res = await fetchImpl(
         `${api}/repos/${ref.projectId}/pulls/${encodeURIComponent(ref.id)}/commits?per_page=100`,
-        { headers },
+        { redirect: "error", headers },
       );
       if (!res.ok) return [];
       const list = (await res.json()) as Record<string, any>[];

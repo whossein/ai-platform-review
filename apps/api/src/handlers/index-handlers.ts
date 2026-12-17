@@ -66,9 +66,10 @@ async function launchIndexJob(
 ) {
   const token =
     tokenOverride ||
-    (await deps.security.credentialStore.getDecryptedToken(
+    (await deps.security.credentialStore.tokenForRepository(
       user.id,
       providerForHost(project.gitHost),
+      project.repositoryUrl,
     ));
 
   // Never index local paths through the API: strip any localPath from the project.
@@ -114,9 +115,10 @@ async function resolveToken(
 ): Promise<string | undefined> {
   return (
     tokenOverride ||
-    (await deps.security.credentialStore.getDecryptedToken(
+    (await deps.security.credentialStore.tokenForRepository(
       user.id,
       providerForHost(project.gitHost),
+      project.repositoryUrl,
     )) ||
     undefined
   );
@@ -295,9 +297,10 @@ export async function listProjectBranchesHandler(
   const project = await requireProject(deps, projectId, user, "project:manage");
   const token =
     tokenOverride ||
-    (await deps.security.credentialStore.getDecryptedToken(
+    (await deps.security.credentialStore.tokenForRepository(
       user.id,
       providerForHost(project.gitHost),
+      project.repositoryUrl,
     ));
   const { localPath: _ignored, ...remoteProject } = project as typeof project & {
     localPath?: string;

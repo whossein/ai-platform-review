@@ -176,6 +176,7 @@ const smallBtn: React.CSSProperties = {
 };
 
 export interface PublishIssueCardProps {
+  canCommit: boolean;
   issue: ReviewIssue;
   prep: IssuePrep;
   onChange: (patch: Partial<IssuePrep>) => void;
@@ -198,6 +199,7 @@ export interface PublishIssueCardProps {
 }
 
 export function PublishIssueCard({
+  canCommit,
   issue,
   prep,
   onChange,
@@ -327,7 +329,7 @@ export function PublishIssueCard({
   }
 
   async function commit(): Promise<void> {
-    if (!prUrl || !ai) return;
+    if (!canCommit || !prUrl || !ai) return;
     const target = `${ai.file}:${ai.startLine}-${ai.endLine}`;
     if (
       !window.confirm(
@@ -533,13 +535,15 @@ export function PublishIssueCard({
                 >
                   {addedBlock !== null ? "✓ Added to comment (undo)" : "Add to comment"}
                 </button>
-                <button
-                  onClick={commit}
-                  disabled={busy !== null || committed !== null}
-                  style={{ ...smallBtn, borderColor: "var(--accent)", color: "var(--accent)" }}
-                >
-                  {busy === "commit" ? "Committing…" : "Commit to branch"}
-                </button>
+                {canCommit && (
+                  <button
+                    onClick={commit}
+                    disabled={busy !== null || committed !== null}
+                    style={{ ...smallBtn, borderColor: "var(--accent)", color: "var(--accent)" }}
+                  >
+                    {busy === "commit" ? "Committing…" : "Commit to branch"}
+                  </button>
+                )}
                 {committed && (
                   <span style={{ fontSize: "0.82rem", color: "var(--low)", fontWeight: 600 }}>
                     ✓ Committed to {committed.branch}

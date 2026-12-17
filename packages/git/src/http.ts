@@ -48,6 +48,7 @@ export class FetchHttpClient implements HttpClient {
     try {
       const res = await this.fetchImpl(req.url, {
         method: req.method,
+        redirect: "error",
         headers: {
           "content-type": "application/json",
           ...req.headers,
@@ -81,4 +82,15 @@ export class FetchHttpClient implements HttpClient {
       };
     }
   }
+}
+
+// Only the operator chooses the service receiving GitLab requests.
+export function gitlabBase(target: string): string {
+  const base = new URL(process.env.GITLAB_BASE_URL || "https://gitlab.com");
+  const requested = new URL(target);
+  if (!["https:", "http:"].includes(base.protocol) || requested.origin !== base.origin ||
+      requested.username || requested.password || base.username || base.password) {
+    throw new Error("GitLab destination not permitted by server policy");
+  }
+  return base.origin + base.pathname.replace(/\/+$/, "");
 }

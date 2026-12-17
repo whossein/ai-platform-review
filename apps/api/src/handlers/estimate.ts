@@ -63,7 +63,7 @@ export async function estimateHandler(
     throw new Error('field "diff" is required');
   }
 
-  const mergedEnv = buildEffectiveEnv(process.env, env, { targetUrl: diff });
+  const mergedEnv = buildEffectiveEnv(process.env, env, { targetUrl: diff, previewPricing: true });
   const rawDiff = await resolveDiffInput(diff, mergedEnv);
   const files = parseDiffToFiles(rawDiff);
 

@@ -42,7 +42,7 @@ export async function publishHandler(
     issues,
     env: mergedEnv,
     options: {
-      approveWhenClean: options.approveWhenClean ?? true,
+      approveWhenClean: options.approveWhenClean === true,
       dryRun: options.dryRun ?? false,
     },
   });

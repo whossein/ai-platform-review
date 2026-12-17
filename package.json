@@ -27,7 +27,11 @@
     "clean": "turbo run clean && rm -rf node_modules",
     "desktop": "concurrently \"npm run start -- --port 4000\" \"wait-on http://localhost:4000 && electron .\"",
     "build:desktop": "npm run build && electron-builder",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:migrate": "tsx scripts/migrate-storage.ts",
+    "test:load": "node scripts/team-load.mjs",
+    "backup": "node scripts/backup.mjs",
+    "test:postgres": "tsx scripts/test-postgres.ts"
   },
   "dependencies": {
     "@ai-review/agent-runtime": "*",
@@ -90,14 +94,7 @@
       "target": "AppImage"
     }
   },
-  "release": {
-    "branches": [
-      "main"
-    ],
-    "plugins": [
-      "@semantic-release/commit-analyzer",
-      "@semantic-release/release-notes-generator",
-      "@semantic-release/github"
-    ]
+  "overrides": {
+    "semver@7": "7.8.6"
   }
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   codeContextHandler,
   suggestCodeHandler,
@@ -23,7 +23,8 @@ function mockFetch(commits: unknown[] = [], fileBody = FILE) {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.stubEnv("GITLAB_BASE_URL", new URL(MR).origin); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("suggest-code handlers", () => {
   it("returns a window of lines around the flagged line", async () => {

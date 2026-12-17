@@ -1,0 +1,31 @@
+x-db-env: &db-env
+  AI_REVIEW_DATABASE_URL: postgresql://review:${REVIEW_DB_PASSWORD:?Use a URL-safe password}@db:5432/review
+  CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?Set a persistent credential key}
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: review
+      POSTGRES_DB: review
+      POSTGRES_PASSWORD: ${REVIEW_DB_PASSWORD}
+    volumes:
+      - review-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U review -d review"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  schema:
+    image: ai-review:local
+    environment: *db-env
+    command: ["node","dist/migrate.cjs","init"]
+    depends_on:
+      db:
+        condition: service_healthy
+  review:
+    environment: *db-env
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+volumes:
+  review-db:
