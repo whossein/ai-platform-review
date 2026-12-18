@@ -70,7 +70,7 @@ export function mapCategory(category: string): IssueCategory {
 export function issueToCandidate(
   issue: Pick<
     Issue,
-    "title" | "description" | "reason" | "location" | "category" | "severity"
+    "title" | "description" | "reason" | "location" | "category" | "sourceCategories" | "severity"
   > & { id: string; suggestion?: string | { readonly description: string } | undefined; producedBy?: string | undefined },
   index: number,
   accepted = true,
@@ -93,6 +93,7 @@ export function issueToCandidate(
       ...(endLine !== undefined ? { endLine } : {}),
     },
     category: mapCategory(issue.category),
+    ...(issue.sourceCategories ? { sourceCategories: issue.sourceCategories.map(mapCategory) } : {}),
     severity: issue.severity,
     accepted,
     ...(issue.producedBy ? { producedBy: String(issue.producedBy) } : {}),

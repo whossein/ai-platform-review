@@ -222,6 +222,7 @@ npm install && npm run dev</code></pre>
   <section class="mx-auto max-w-5xl px-6 py-12">
     <h2 class="text-2xl font-bold">Team pilot</h2>
     <p class="mt-4 leading-8 text-muted">Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups.</p>
+    <p class="mt-4 leading-8 text-muted">Live evaluation requires --max-cost-usd. Use npm run eval:compare with three reports per configuration to compare cost, latency and missed findings. Failed AI deduplication keeps the original findings and shows a warning.</p>
     <p class="mt-4 leading-8 text-muted">The evaluation suite separates deterministic rule results by origin. A dedicated dataset covers 20 anonymized excerpts from public project PRs with provisional machine labels, separate from the synthetic and external examples.</p>
     <p class="mt-4 leading-8 text-muted">Choose Persian or English during setup or from navigation. The interface remembers your choice after reload. Comment language remains independently configurable.</p>
     <p class="mt-4 leading-8 text-muted">For offline backups use scripts/compose-recovery.sh with a stopped Compose volume. Restore into a new volume and pair it with the matching database dump in PostgreSQL mode. See docs/compose-recovery.md.</p>
@@ -395,6 +396,7 @@ npm install && npm run dev</code></pre>
   <section class="mx-auto max-w-5xl px-6 py-12">
     <h2 class="text-2xl font-bold">اجرای آزمایشی برای تیم</h2>
     <p class="mt-4 leading-8 text-muted">بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری.</p>
+    <p class="mt-4 leading-8 text-muted">برای ارزیابی زنده سقف هزینه رو با --max-cost-usd مشخص کن. با npm run eval:compare و سه گزارش از هر تنظیم می‌تونی هزینه، زمان و موارد جاافتاده رو مقایسه کنی. اگه ادغام هوشمند خطا بده، یافته‌ها می‌مونن و هشدار می‌بینی.</p>
     <p class="mt-4 leading-8 text-muted">نتیجه‌ی تست قوانین برای هر منبع جداست. ۲۰ نمونه‌ی بی‌نام از تغییرات عمومی همین پروژه هم داریم. برچسب‌ها ماشینی و موقتی‌ان و از نمونه‌های ساختگی و پروژه‌های دیگه جدا هستن.</p>
     <p class="mt-4 leading-8 text-muted">زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.</p>
     <p class="mt-4 leading-8 text-muted">برای بکاپ آفلاین، اول سرویس رو متوقف کن و از scripts/compose-recovery.sh استفاده کن. بکاپ رو روی ولوم تازه برگردون. اگه PostgreSQL داری، نسخه‌ی هم‌زمان دیتابیس رو هم برگردون. راهنما در docs/compose-recovery.md هست.</p>

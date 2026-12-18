@@ -23,3 +23,5 @@ graphify-out/
 .codegraph/
 
 *.enc
+
+.avalai-eval-ledger/

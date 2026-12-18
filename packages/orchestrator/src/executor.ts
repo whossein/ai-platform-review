@@ -451,7 +451,10 @@ export class ReviewStageExecutor implements StageExecutor {
       tokens: estimatedTokens,
       dollars: this.estimateCost(estimatedTokens),
     });
-    if (!reservation.ok) return critiqued;
+    if (!reservation.ok) {
+      this.ctx.agentErrors.push({ agentId: "llm-dedup" as AgentId, message: "AI deduplication skipped or failed. Original findings retained." });
+      return critiqued;
+    }
 
     const start = Date.now();
     let res: Awaited<ReturnType<typeof llmDedup>>;
@@ -459,7 +462,14 @@ export class ReviewStageExecutor implements StageExecutor {
       res = await llmDedup(critiqued, this.ctx.baseCtx.llm, { eligible });
     } catch {
       this.ctx.reservableGuard.release(reservation.reservationId);
+      this.ctx.agentErrors.push({
+        agentId: "llm-dedup" as AgentId,
+        message: "AI deduplication skipped or failed. Original findings retained.",
+      });
       return critiqued;
+    }
+    if (res.warning) {
+      this.ctx.agentErrors.push({ agentId: "llm-dedup" as AgentId, message: "AI deduplication skipped or failed. Original findings retained." });
     }
 
     const usage = res.response?.usage;

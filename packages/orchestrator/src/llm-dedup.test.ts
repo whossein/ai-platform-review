@@ -165,16 +165,17 @@ describe("executor critic stage with AI_REVIEW_LLM_DEDUP", () => {
     const ctx = makeCtx(true, llm.complete);
     await new ReviewStageExecutor(ctx).execute(criticStage, {} as never);
     expect(ctx.consolidatedIssues).toHaveLength(1);
+    expect(ctx.consolidatedIssues[0]?.sourceCategories).toBeDefined();
     expect(ctx.agentMetrics).toHaveLength(1);
     expect(ctx.agentMetrics[0]!.promptTokens).toBe(100);
     expect(ctx.agentErrors).toEqual([]);
   });
 
-  it("keeps the deterministic result and records no error when the call fails", async () => {
+  it("keeps the deterministic result and reports a warning when the call fails", async () => {
     const ctx = makeCtx(true, async () => ({ ok: false, error: { message: "down" } }));
     await new ReviewStageExecutor(ctx).execute(criticStage, {} as never);
     expect(ctx.consolidatedIssues).toHaveLength(2);
-    expect(ctx.agentErrors).toEqual([]);
+    expect(ctx.agentErrors).toEqual([{ agentId: "llm-dedup", message: expect.stringContaining("retained") }]);
     expect(ctx.reservableGuard.status().exceeded).toEqual([]);
   });
 });

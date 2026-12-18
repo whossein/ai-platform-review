@@ -19,3 +19,5 @@ dist
 release
 
 *.enc
+
+.avalai-eval-ledger/

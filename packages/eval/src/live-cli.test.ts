@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { parseArgs, assessRunValidity } from "./live-cli.js";
 
+describe("cost limit", () => {
+  it("requires a finite positive value", () => {
+    expect(parseArgs(["--max-cost-usd=3"]).maxCostUsd).toBe(3);
+    for (const value of ["0", "-1", "Infinity", "NaN", ""])
+      expect(() => parseArgs(["--max-cost-usd", value])).toThrow(/max-cost-usd/);
+  });
+});
+
 describe("parseArgs --pace-ms", () => {
   it("defaults to 0", () => {
     expect(parseArgs([]).paceMs).toBe(0);

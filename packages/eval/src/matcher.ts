@@ -86,6 +86,12 @@ export function checkCategoryCompatibility(
   return { compatible: false, weight: 0 };
 }
 
+function bestCategory(c: CandidateFinding, expected: string) {
+  return [c.category, ...(c.sourceCategories ?? [])]
+    .map(category => checkCategoryCompatibility(category, expected))
+    .reduce((best, next) => next.weight > best.weight ? next : best);
+}
+
 export function parseCandidateLine(c: CandidateFinding): {
   valid: boolean;
   start: number;
@@ -248,7 +254,7 @@ export function computeEdgeWeight(
   const line = computeLineProximity(c, e);
   if (!line.feasible) return { feasible: false, weight: 0 };
 
-  const cat = checkCategoryCompatibility(c.category, e.category);
+  const cat = bestCategory(c, e.category);
   if (!cat.compatible) return { feasible: false, weight: 0 };
 
   const kw = computeKeywordScore(c, e);
@@ -272,7 +278,7 @@ export function checkAntiFindingCompatibility(
   if (!cLine.valid || !aLine.valid) return false;
 
   if (a.category !== undefined) {
-    if (!checkCategoryCompatibility(c.category, a.category).compatible) {
+    if (!bestCategory(c, a.category).compatible) {
       return false;
     }
   }

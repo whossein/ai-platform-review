@@ -255,6 +255,9 @@ export function mergeDefect(
 
   return {
     ...rep,
+    ...(bucket.length > 1 ? {
+      sourceCategories: [...new Set(bucket.flatMap(i => i.sourceCategories ?? [i.category]))],
+    } : {}),
     confidence,
     corroboratedBy: contributors,
     ...(contributors.length > 1

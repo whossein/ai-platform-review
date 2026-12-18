@@ -16,6 +16,8 @@
 
 Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups. [Setup and recovery](docs/team-pilot.md)
 
+Live evaluation requires --max-cost-usd. Use npm run eval:compare with three reports per configuration to compare cost, latency and missed findings. Failed AI deduplication keeps the original findings and shows a warning.
+
 The evaluation suite separates deterministic rule results by origin. A dedicated dataset covers 20 anonymized excerpts from public project PRs with provisional machine labels, separate from the synthetic and external examples.
 
 Choose Persian or English during setup or from navigation. The interface remembers your choice after reload. Comment language remains independently configurable.
@@ -66,7 +68,7 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 
 **Also included**
 - 🖥️ Electron desktop app.
-- 📐 An evaluation harness (`@ai-review/eval`) that scores reviewer precision and recall against ground-truth cases, including real open-source bug fixes: `npm run eval:rules` (offline) and `npm run eval:live` (uses your provider).
+- 📐 An evaluation harness (`@ai-review/eval`) that scores reviewer precision and recall against ground-truth cases, including real open-source bug fixes: `npm run eval:rules` (offline) and `npm run eval:live -- --max-cost-usd 0.50` (uses your provider).
 
 Release notes are in [GitHub Releases](https://github.com/whossein/ai-platform-review/releases) (older history in [CHANGELOG.md](CHANGELOG.md)).
 
@@ -152,7 +154,7 @@ For a single-user installation only, setting `AI_REVIEW_LOCAL_ROOT` to one repos
 | `npm run reset-password` | List users, or reset one user's password |
 | `npm run eval:mock` | Run the evaluation harness on synthetic cases |
 | `npm run eval:rules` | Score the built-in rules on the eval cases (no AI) |
-| `npm run eval:live` | Score a full review with your provider (`--pace-ms <n>` for rate-limited keys) |
+| `npm run eval:live -- --max-cost-usd 0.50` | Score a full review with your provider (`--pace-ms <n>` for rate-limited keys) |
 | `npm run repo:sync` | Print or `-- --apply` the GitHub description and topics; `-- --check` fails if docs show wrong counts |
 | `npm run desktop` | Run the server and the Electron desktop app |
 | `npm run build:desktop` | Package the desktop app for macOS, Windows, or Linux |
@@ -195,6 +197,8 @@ main.cjs             Electron main process
 ### اجرای آزمایشی برای تیم
 
 بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری. [راهنمای راه‌اندازی و بازیابی](docs/team-pilot.md)
+
+برای ارزیابی زنده سقف هزینه رو با --max-cost-usd مشخص کن. با npm run eval:compare و سه گزارش از هر تنظیم می‌تونی هزینه، زمان و موارد جاافتاده رو مقایسه کنی. اگه ادغام هوشمند خطا بده، یافته‌ها می‌مونن و هشدار می‌بینی.
 
 نتیجه‌ی تست قوانین برای هر منبع جداست. ۲۰ نمونه‌ی بی‌نام از تغییرات عمومی همین پروژه هم داریم. برچسب‌ها ماشینی و موقتی‌ان و از نمونه‌های ساختگی و پروژه‌های دیگه جدا هستن.
 
