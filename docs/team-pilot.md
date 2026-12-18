@@ -2,6 +2,8 @@
 
 ## English
 
+For Compose volume and PostgreSQL recovery, see the [recovery guide](compose-recovery.md).
+
 Run one API instance. Set a persistent random `CREDENTIAL_ENCRYPTION_KEY` in your secret manager. Set `GITLAB_BASE_URL` to your GitLab origin. Compose binds to localhost on port 4000 by default. Choose one configuration for a new installation.
 
 ```sh
@@ -31,6 +33,8 @@ npm run db:migrate -- import /srv/recovery/.data
 Import requires an empty destination. Installations using only a generated security.key need key migration first. PostgreSQL stores users, sessions, projects, memberships, credentials and audit logs. Retain the data volume for jobs, memory and indexes. Verify login and credential access on a restored copy before switching.
 
 ## فارسی
+
+برای بازیابی ولوم و PostgreSQL با Compose، [راهنمای بازیابی](compose-recovery.md) رو ببین.
 
 فقط یک نمونه از سرور رو اجرا کن. کلید ثابت و تصادفی `CREDENTIAL_ENCRYPTION_KEY` رو توی محل امن نگه دار و `GITLAB_BASE_URL` رو روی آدرس گیت‌لب تیم بذار. از بین دو روش بالا یکی رو انتخاب کن. برنامه به‌صورت پیش‌فرض روی پورت ۴۰۰۰ همین دستگاه بالا میاد. برای PostgreSQL رمز ثابت و سازگار با URL لازم داری.
 
