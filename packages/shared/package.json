@@ -16,7 +16,8 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
-    "@ai-review/core": "*"
+    "@ai-review/core": "*",
+    "ajv": "^8.20.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

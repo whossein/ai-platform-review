@@ -1,3 +1,4 @@
+import { executionLabel, ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useCallback, useEffect, useState } from "react";
 import { ListTodo, RefreshCw, X } from "lucide-react";
 import { authFetch } from "./api.js";
@@ -82,8 +83,9 @@ export function ReviewQueueView() {
         {loading ? <p role="status">{t.loading}</p> : jobs.length === 0 ? <p>{t.empty}</p> :
           <ul className="rq-list">{jobs.map(job => <li key={job.id}>
             <div className="rq-job"><strong dir="ltr">{job.mrUrl}</strong>
+              {(job.execution || ["completed", "failed", "cancelled"].includes(job.status)) && <ReviewExecutionDetails execution={job.execution} language={language} />}
               <small>{t.created} · {new Date(job.createdAt).toLocaleString(language === "fa" ? "fa-IR" : "en-US")}</small></div>
-            <span className="rq-status">{t[job.status as keyof typeof t] ?? job.status}</span>
+            <span className="rq-status">{job.execution ? executionLabel(job.execution, language) : t[job.status as keyof typeof t] ?? job.status}</span>
             {canCancelJob(job) && <button className="rq-button" disabled={busy} onClick={() => void mutate("/api/review-jobs/" + encodeURIComponent(job.id), { method: "DELETE" })}><X size={15} /> {t.cancel}</button>}
           </li>)}</ul>}
       </div>

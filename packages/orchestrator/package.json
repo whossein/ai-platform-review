@@ -26,7 +26,8 @@
     "@ai-review/shared": "*",
     "@ai-review/skills": "*",
     "@ai-review/tools": "*",
-    "@ai-review/workflow-engine": "*"
+    "@ai-review/workflow-engine": "*",
+    "ajv": "^8.20.0"
   },
   "devDependencies": {
     "typescript": "^5.5.0",

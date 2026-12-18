@@ -1,3 +1,4 @@
+import { persistAndAuditReview } from "./apps/api/src/review-audit.js";
 import { repositoryFiles } from "./apps/api/src/handlers/repository-files.js";
 import { ReviewQueue, QueueFullError, type ReviewJob } from "./apps/api/src/review-queue.js";
 import { parseGitLabWebhook } from "./apps/api/src/handlers/gitlab-webhook.js";
@@ -904,16 +905,17 @@ async function startServer() {
   app.post("/api/estimate", requireAuth, async (req, res) => {
     try {
       const diff = req.body?.diff;
+      let project: Project | undefined;
       if (typeof diff === "string" && /^https?:\/\//i.test(diff.trim())) {
         const target = await projectStore.lookupRepository(diff.trim());
         if ((req.body.projectId && target?.id !== req.body.projectId) ||
           (target && !await security.canAccessProject(getUser(req), target.id, "project:review"))) {
           return res.sendStatus(403);
         }
+        project = target;
       }
       // With a project the estimate follows its settings (switched-off specialists, guidelines).
-      let project: Project | undefined;
-      if (typeof req.body?.projectId === "string") {
+      if (!project && typeof req.body?.projectId === "string") {
         const user = getUser(req);
         const fetched = await projectStore.getProject(req.body.projectId);
         if (fetched) {
@@ -930,6 +932,10 @@ async function startServer() {
         {
           diff: req.body?.diff,
           env: req.body?.env || req.body?.envOverrides,
+          selectionMode: req.body?.selectionMode,
+          selectedSpecialists: req.body?.selectedSpecialists,
+          customInstructions: instructionsForPrompt(project) || req.body?.customInstructions,
+
           ...(project
             ? {
                 disabledAgents: project.disabledAgents ?? [],
@@ -951,7 +957,7 @@ async function startServer() {
   });
 
   // Process-local counts only. Do not record prompts, project names, tokens or URLs.
-  const reviews = { active: 0, peak: 0, completed: 0, denied: 0, failed: 0, busy: 0, totalMs: 0 };
+  const reviews = { active: 0, peak: 0, completed: 0, partial: 0, cancelled: 0, denied: 0, failed: 0, busy: 0, totalMs: 0 };
   const maxActive = Number(process.env.AI_REVIEW_MAX_ACTIVE_REVIEWS ?? 8);
   if (!Number.isSafeInteger(maxActive) || maxActive < 1) throw new Error("Invalid AI_REVIEW_MAX_ACTIVE_REVIEWS");
   app.get("/api/admin/review-metrics", requireAdmin, (_req, res) => {
@@ -978,6 +984,7 @@ async function startServer() {
     reviews.active++;
     reviews.peak = Math.max(reviews.active, reviews.peak);
     try {
+      const reviewId = crypto.randomUUID();
       const diffStr = (body?.diff || "").trim();
 
 
@@ -1059,6 +1066,7 @@ async function startServer() {
           entityId: preProject?.id || "ad-hoc",
           metadata: {
             projectName,
+            reviewId,
             hasCustomInstructions: Boolean(customInstructions),
           },
         });
@@ -1066,10 +1074,12 @@ async function startServer() {
 
       const result = await reviewHandler(
         {
+          reviewId,
           diff: body?.diff,
           threshold: body?.threshold,
           env: reviewEnv,
           selectedSpecialists: body?.selectedSpecialists,
+          selectionMode: body?.selectionMode,
           customInstructions,
           projectName,
           suppressedRules: preProject?.suppressedRules,
@@ -1083,26 +1093,10 @@ async function startServer() {
         memoryStore
       );
 
-      if (user) {
-        await security.auditStore.log({
-          actorUserId: user.id,
-          actorName: user.name,
-          actorEmail: user.email,
-          action: "REVIEW_COMPLETED",
-          entityType: "review",
-          entityId: preProject?.id || "ad-hoc",
-          metadata: {
-            projectName,
-            issuesCount: result.total,
-            acceptedCount: result.accepted,
-          },
-        });
-      }
-
       // Auto-associate review with project if diff is a URL or if projectId is supplied
       let associatedProject: Project | undefined = preProject;
       let associatedMr: ProjectMergeRequest | undefined = preMr;
-      try {
+      await persistAndAuditReview(result.execution, async () => {
         if (diffStr.startsWith("http://") || diffStr.startsWith("https://")) {
           if (!associatedProject) throw new Error("Missing authorized project");
           await attachMergeRequestMeta(projectStore, security, associatedProject.id, associatedMr, reviewEnv);
@@ -1124,9 +1118,27 @@ async function startServer() {
             result,
           });
         }
-      } catch {
-        throw new Error("Could not persist review history");
-      }
+      }, async (action, failure) => {
+        await security.auditStore.log({
+          actorUserId: user.id,
+          actorName: user.name,
+          actorEmail: user.email,
+          action,
+          entityType: "review",
+          entityId: preProject?.id || "ad-hoc",
+          metadata: {
+            projectName,
+            reviewId: result.execution.reviewId,
+            status: failure ? "failed" : result.execution.status,
+            ...(failure ? { reason: failure } : {}),
+            gradeUnavailableReason: result.execution.grading?.unavailableReason,
+            mode: result.execution.mode,
+            reasons: result.execution.reasons,
+            issuesCount: result.total,
+            acceptedCount: result.accepted,
+          },
+        });
+      });
 
       // Re-read the MR so the response carries the fresh author and suggested grade
       let projectRole: string | undefined;
@@ -1144,7 +1156,7 @@ async function startServer() {
         console.warn("Post-review MR refresh notice:", e);
       }
 
-      reviews.completed++;
+      reviews[result.execution.status]++;
       return {
         ...result,
         ...(associatedProject ? { project: associatedProject } : {}),
@@ -1165,7 +1177,8 @@ async function startServer() {
     file: path.resolve(".data/review-jobs.json"),
     concurrency: Math.min(maxActive, 2),
   });
-  const publicJob = ({id,projectId,mrUrl,status,createdAt}: ReviewJob) => ({
+  const publicJob = ({id,projectId,mrUrl,status,createdAt,execution}: ReviewJob) => ({
+    execution,
     id,projectId,mrUrl,status:status==="succeeded"?"completed":status,createdAt:new Date(createdAt).toISOString(),
   });
 
@@ -1187,7 +1200,8 @@ async function startServer() {
     if (!user || user.status !== "ACTIVE" ||
         (await queueTarget(user,job.mrUrl))?.id !== job.projectId) throw Error("Review access denied");
     while (reviews.active >= maxActive) await new Promise(resolve => setTimeout(resolve,100));
-    await runAuthorizedReview({ diff:job.mrUrl,projectId:job.projectId },user);
+    const result = await runAuthorizedReview({ diff:job.mrUrl,projectId:job.projectId },user);
+    return result.execution;
   });
 
   app.get("/api/review-jobs",requireAuth,async(req,res)=>{

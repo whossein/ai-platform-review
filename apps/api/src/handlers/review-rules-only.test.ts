@@ -21,6 +21,7 @@ describe("reviewHandler rules-only mode", () => {
       { diff: DIFF, selectedSpecialists: [], env: { AI_REVIEW_LLM_PROVIDER: "mock" } },
       new MapAgentRegistry(),
     );
+    expect(res.execution).toMatchObject({ mode: "rules-only", status: "completed" });
     expect(res.mode).toBe("rules-only");
     expect(res.errors).toHaveLength(0);
     expect(res.metrics).toMatchObject({ cacheHits: 0, cacheMisses: 0 });

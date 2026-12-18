@@ -287,8 +287,9 @@ export async function recordReviewHandler(
     model: body.model || undefined,
     target: body.target || "",
     inputMode: body.inputMode || undefined,
-    result: body.result,
-    score: body.score !== undefined ? body.score : undefined,
+    // Imported history has no server-verified run. A client-supplied score
+    // or execution object must never create an automatic MR suggestion.
+    result: { issues: body.result?.issues, accepted: body.result?.accepted, markdown: body.result?.markdown },
   });
 
   return { record };

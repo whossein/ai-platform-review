@@ -15,7 +15,9 @@ import type {
   ContextSlice,
   Issue,
   LLMClient,
+  LLMResponse,
   ReviewMetrics,
+  ReviewExecution,
   ReviewId,
   RuleSuppression,
   WorkflowStage,
@@ -115,6 +117,12 @@ export function adjudicate(
 }
 
 export class ReviewStageExecutor implements StageExecutor {
+  readonly attempts = new Map<string, number>();
+  readonly failures = new Map<string, string>();
+  readonly dropped = new Map<string, readonly string[]>();
+  readonly completed = new Set<string>();
+  rulesRan = false;
+  rulesIncomplete = false;
   /** Settles once the first specialist call finishes (success or failure). */
   private warmup: Promise<void> | undefined;
 
@@ -136,7 +144,8 @@ export class ReviewStageExecutor implements StageExecutor {
         case "judge":
           return await this.executeJudge();
         case "reporting":
-          return await this.executeReporting();
+          // Render once the DAG has returned its final stage states.
+          return { ok: true, value: { kind: "completed" } };
         default:
           return { ok: true, value: { kind: "completed" } };
       }
@@ -195,22 +204,26 @@ export class ReviewStageExecutor implements StageExecutor {
         language: this.ctx.language,
       };
       const ruleRes = await ruleEngine.run(ruleCtx);
-      if (ruleRes.ok) {
-        const suppressed = this.ctx.suppressedRules ?? [];
-        for (const finding of ruleRes.value.findings) {
-          if (
-            suppressed.some(
-              (s) =>
-                s.ruleId === finding.ruleId &&
-                (!s.file || s.file === finding.location.file),
-            )
-          ) {
-            continue;
-          }
-          const issue = ruleFindingToIssue(finding);
-          this.ctx.deterministicIssues.push(issue);
-          this.ctx.allIssues.push(issue);
+      const failures = ruleRes.value.failedRuleIds ?? [];
+      this.rulesIncomplete = failures.length > 0;
+      this.rulesRan = failures.length < ruleRegistry.list().length;
+      if (!this.rulesRan) {
+        return { ok: true, value: { kind: "failed", reason: "rules-failed" } };
+      }
+      const suppressed = this.ctx.suppressedRules ?? [];
+      for (const finding of ruleRes.value.findings) {
+        if (
+          suppressed.some(
+            (s) =>
+              s.ruleId === finding.ruleId &&
+              (!s.file || s.file === finding.location.file),
+          )
+        ) {
+          continue;
         }
+        const issue = ruleFindingToIssue(finding);
+        this.ctx.deterministicIssues.push(issue);
+        this.ctx.allIssues.push(issue);
       }
     }
     return { ok: true, value: { kind: "completed" } };
@@ -221,8 +234,7 @@ export class ReviewStageExecutor implements StageExecutor {
    * failed or the budget ran out), consolidate, adjudicate and render here so
    * the caller still gets a report built from whatever issues were collected.
    */
-  async finalize(): Promise<void> {
-    if (this.ctx.markdownReport) return;
+  async finalize(execution: ReviewExecution): Promise<boolean> {
     if (this.ctx.adjudicatedIssues.length === 0) {
       if (this.ctx.consolidatedIssues.length === 0) {
         this.ctx.consolidatedIssues = critique(this.ctx.allIssues);
@@ -232,7 +244,7 @@ export class ReviewStageExecutor implements StageExecutor {
         this.ctx.threshold,
       );
     }
-    await this.executeReporting();
+    return this.executeReporting(execution);
   }
 
   private async executeAgent(
@@ -274,6 +286,7 @@ export class ReviewStageExecutor implements StageExecutor {
     });
 
     if (!reservation.ok) {
+      this.failures.set(agentId, "budget-exhausted");
       // Budget cannot afford this agent; skip gracefully
       this.ctx.agentErrors.push({
         agentId,
@@ -295,12 +308,18 @@ export class ReviewStageExecutor implements StageExecutor {
     const agentStart = Date.now();
 
     // Agent execution context routed STRICTLY through AgentRuntime
+    let response: LLMResponse | undefined;
     const agentLlm: LLMClient = {
-      complete: (req) => this.ctx.baseCtx.llm.complete(req),
+      complete: async (req) => {
+        const result = await this.ctx.baseCtx.llm.complete(req);
+        if (result.ok) response = result.value;
+        return result;
+      },
     };
 
     let execResult: Awaited<ReturnType<AgentRuntime["execute"]>>;
     try {
+      this.attempts.set(agentId, (this.attempts.get(agentId) ?? 0) + 1);
       execResult = await this.ctx.runtime.execute(agentId, {
         ...this.ctx.baseCtx,
         llm: agentLlm,
@@ -313,8 +332,10 @@ export class ReviewStageExecutor implements StageExecutor {
 
     const executionMs = Date.now() - agentStart;
 
-    if (execResult.ok) {
-      const value = execResult.value;
+    // A rejected response still consumed tokens. Keep the provider usage
+    // even when schema or runtime validation prevents an AgentResult.
+    const value = execResult.ok ? execResult.value : response;
+    if (value) {
       const promptTokens = value.usage?.promptTokens ?? 0;
       const completionTokens = value.usage?.completionTokens ?? 0;
       const totalTokens = promptTokens + completionTokens;
@@ -333,10 +354,6 @@ export class ReviewStageExecutor implements StageExecutor {
         dollarsSpent: costUsd,
       });
 
-      const prompt = this.ctx.slice.rendered;
-      this.ctx.allIssues.push(
-        ...anchorIssues(value.issues, this.ctx.diff, (path) => prompt.includes(path)),
-      );
       this.ctx.agentMetrics.push({
         agentId,
         executionMs,
@@ -347,14 +364,26 @@ export class ReviewStageExecutor implements StageExecutor {
         cacheHits: 0,
         cacheMisses: 0,
       });
+    } else {
+      this.ctx.reservableGuard.release(reservationId);
+    }
 
+    if (execResult.ok) {
+      const { issues, dropped } = execResult.value;
+      if (dropped?.length) this.dropped.set(agentId, dropped);
+      const prompt = this.ctx.slice.rendered;
+      this.ctx.allIssues.push(
+        ...anchorIssues(issues, this.ctx.diff, (path) => prompt.includes(path)),
+      );
+      this.completed.add(agentId);
       return { ok: true, value: { kind: "completed" } };
     }
 
-    // Release reservation on failure
-    this.ctx.reservableGuard.release(reservationId);
-
     const error = execResult.error;
+    this.failures.set(agentId,
+      error.category === "budget_exceeded" ? "budget-exhausted" :
+      error.category === "validation" ? "invalid-output" :
+      error.category === "provider" ? "provider-unavailable" : "agent-failed");
     const retryable = isTransientError(error);
 
     if (retryable) {
@@ -377,13 +406,14 @@ export class ReviewStageExecutor implements StageExecutor {
     return { ok: true, value: { kind: "completed" } };
   }
 
-  /** Records a failed specialist in `agentErrors` plus a zero-usage metrics row. */
+  /** Record a failed specialist without overwriting usage from a rejected response. */
   private recordAgentFailure(
     agentId: AgentId,
     message: string,
     executionMs: number,
   ): void {
     this.ctx.agentErrors.push({ agentId, message });
+    if (this.ctx.agentMetrics.some(row => row.agentId === agentId)) return;
     this.ctx.agentMetrics.push({
       agentId,
       executionMs,
@@ -470,7 +500,7 @@ export class ReviewStageExecutor implements StageExecutor {
     return { ok: true, value: { kind: "completed" } };
   }
 
-  private async executeReporting(): AsyncResult<StageOutcome> {
+  private async executeReporting(execution: ReviewExecution): Promise<boolean> {
     const accepted = this.ctx.adjudicatedIssues.filter((i) => i.accepted);
     const failureNote =
       this.ctx.agentErrors.length > 0
@@ -505,6 +535,7 @@ export class ReviewStageExecutor implements StageExecutor {
     };
 
     const reportInput = {
+      execution,
       issues: this.ctx.adjudicatedIssues,
       metrics,
       summary,
@@ -518,6 +549,6 @@ export class ReviewStageExecutor implements StageExecutor {
       : "(failed to render markdown)";
     this.ctx.jsonReport = json.ok ? json.value.content : "{}";
 
-    return { ok: true, value: { kind: "completed" } };
+    return md.ok && json.ok;
   }
 }

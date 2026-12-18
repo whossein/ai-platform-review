@@ -174,6 +174,9 @@ export function AuditLogsView(): React.JSX.Element {
             <option value="GIT_CREDENTIAL_CONNECTED">GIT_CREDENTIAL_CONNECTED</option>
             <option value="REVIEW_STARTED">REVIEW_STARTED</option>
             <option value="REVIEW_COMPLETED">REVIEW_COMPLETED</option>
+            <option value="REVIEW_PARTIAL">REVIEW_PARTIAL</option>
+            <option value="REVIEW_FAILED">REVIEW_FAILED</option>
+            <option value="REVIEW_CANCELLED">REVIEW_CANCELLED</option>
           </select>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import type { ReviewExecution } from "@ai-review/core";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -13,6 +14,7 @@ export interface ReviewJob {
   startedAt?: number;
   finishedAt?: number;
   idempotencyHash?: string;
+  execution?: ReviewExecution;
 }
 export interface QueueOptions {
   file: string;
@@ -29,7 +31,7 @@ export interface EnqueueReview {
 export class QueueFullError extends Error {
   constructor() { super("Review queue is full"); }
 }
-export type ReviewWorker = (job: Readonly<ReviewJob>) => Promise<void>;
+export type ReviewWorker = (job: Readonly<ReviewJob>) => Promise<ReviewExecution | void>;
 
 function cleanUrl(input: string): string {
   const url = new URL(input);
@@ -81,6 +83,7 @@ export class ReviewQueue {
           status: v.status === "running" ? "queued" : v.status, createdAt: v.createdAt,
           ...(v.status !== "running" && Number.isFinite(v.startedAt) ? { startedAt: v.startedAt } : {}),
           ...(Number.isFinite(v.finishedAt) ? { finishedAt: v.finishedAt } : {}),
+          ...(v.execution && typeof v.execution.reviewId === "string" ? { execution: v.execution } : {}),
           ...(typeof v.idempotencyHash === "string" && /^[a-f0-9]{64}$/.test(v.idempotencyHash)
             ? { idempotencyHash: v.idempotencyHash } : {}) };
       });
@@ -178,11 +181,13 @@ export class ReviewQueue {
       if (!job) return;
       this.running.add(job.id);
       const task = Promise.resolve().then(() => this.worker!(job)).then(
-        () => "succeeded" as const, () => "failed" as const,
-      ).then(async status => {
+        execution => ({ status: execution?.status === "failed" ? "failed" as const : execution?.status === "cancelled" ? "cancelled" as const : "succeeded" as const, execution }),
+        () => ({ status: "failed" as const, execution: undefined }),
+      ).then(async ({ status, execution }) => {
         await this.change(draft => {
           const j = draft.find(j => j.id === job.id)!;
           j.status = status;
+          if (execution) j.execution = execution;
           j.finishedAt = Date.now();
         });
       }).finally(() => {

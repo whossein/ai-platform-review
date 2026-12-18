@@ -9,7 +9,7 @@ const copy = {
   en: {
     title: "Team metrics", subtitle: "Review capacity and repository activity at a glance.",
     live: "Review capacity", scope: "Server process since startup", refresh: "Refresh",
-    active: "Active reviews", peak: "Peak concurrency", completed: "Completed",
+    active: "Active reviews", peak: "Peak concurrency", completed: "Completed", partial: "Partial", cancelled: "Cancelled",
     denied: "Denied", failed: "Failed", busy: "Capacity rejections", average: "Average duration",
     uptime: "Server uptime", projects: "Repository activity", repository: "Repository",
     reviews: "Reviews", requests: "Merge requests", score: "Average score",
@@ -20,7 +20,7 @@ const copy = {
   fa: {
     title: "آمار تیم", subtitle: "وضعیت ظرفیت بررسی و فعالیت مخزن‌ها را یک‌جا ببینید.",
     live: "ظرفیت بررسی", scope: "از زمان شروع سرویس", refresh: "تازه‌سازی",
-    active: "بررسی‌های فعال", peak: "بیشترین بررسی هم‌زمان", completed: "تکمیل‌شده",
+    active: "بررسی‌های فعال", peak: "بیشترین بررسی هم‌زمان", completed: "تکمیل‌شده", partial: "ناقص", cancelled: "لغوشده",
     denied: "ردشده", failed: "ناموفق", busy: "رد به دلیل ظرفیت", average: "میانگین زمان",
     uptime: "زمان روشن بودن سرویس", projects: "فعالیت مخزن‌ها", repository: "مخزن",
     reviews: "بررسی‌ها", requests: "درخواست‌های ادغام", score: "میانگین امتیاز",
@@ -80,6 +80,7 @@ export function TeamMetricsView() {
         <div className="tm-grid">
           {[
             [t.peak, format(metrics.peak)], [t.completed, format(metrics.completed)],
+            [t.partial, format(metrics.partial ?? 0)], [t.cancelled, format(metrics.cancelled ?? 0)],
             [t.denied, format(metrics.denied)], [t.failed, format(metrics.failed)],
             [t.busy, format(metrics.busy)],
             [t.average, summary.averageSeconds === null ? t.unavailable : format(summary.averageSeconds) + " " + t.seconds],

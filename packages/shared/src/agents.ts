@@ -11,6 +11,7 @@
  * runs a real review today.
  */
 
+import { Ajv } from "ajv";
 import { instructionsForAgent } from "./instructions.js";
 import { untrustedBlock } from "@ai-review/core";
 import type {
@@ -76,7 +77,7 @@ export const SPECIALIST_RESPONSE_SCHEMA: Readonly<Record<string, unknown>> = {
           reason: { type: "string" },
           suggestion: { type: "string" },
           file: { type: "string" },
-          line: { type: "integer" },
+          line: { type: "integer", minimum: 1 },
           category: { type: "string" },
         },
         required: [
@@ -100,27 +101,53 @@ export const SPECIALIST_RESPONSE_SCHEMA: Readonly<Record<string, unknown>> = {
   additionalProperties: false,
 };
 
-const VALID_SEVERITIES: readonly Severity[] = [
-  "critical",
-  "high",
-  "medium",
-  "low",
-  "info",
-];
+const ajv = new Ajv({ strict: true });
+const validateResponse = ajv.compile(SPECIALIST_RESPONSE_SCHEMA);
+const findingSchema = (SPECIALIST_RESPONSE_SCHEMA.properties as {
+  issues: { items: Record<string, unknown> };
+}).issues.items;
+const validateFinding = ajv.compile(findingSchema);
 
-/** Coerces whatever severity string a real model emits (e.g. "bug", "style/layout") into the canonical `Severity` union, defaulting to 'medium'. */
-function normalizeSeverity(value: unknown): Severity {
-  const s = String(value ?? "").toLowerCase();
-  return (VALID_SEVERITIES as readonly string[]).includes(s)
-    ? (s as Severity)
-    : "medium";
-}
-
-/** Coerces a line reference into a single line number. Models sometimes report a range ("13-17") or a non-numeric value; take the first number found, defaulting to 1. */
-function normalizeLine(value: unknown): number {
-  const match = /\d+/.exec(String(value ?? ""));
-  return match ? Number(match[0]) : 1;
-}
+/** Validate and normalize provider output without exposing model text in diagnostics. */
+export const specialistOutputValidator = {
+  version: "specialist-v1",
+  validate(content: string): { content: string; dropped?: readonly string[] } | undefined {
+    if (typeof content !== "string") return undefined;
+    const trimmed = content.trim();
+    const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(trimmed);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fenced ? fenced[1]! : trimmed);
+    } catch {
+      return undefined;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const response = parsed as Record<string, unknown>;
+    if (!Array.isArray(response.issues)) return undefined;
+    const dropped: string[] = [];
+    const issues: RawFinding[] = [];
+    for (const [index, item] of response.issues.entries()) {
+      const finding = item && typeof item === "object" && !Array.isArray(item)
+        ? { ...item } as Record<string, unknown> : undefined;
+      if (finding && finding.confidence === undefined && response.confidence !== undefined) {
+        finding.confidence = response.confidence;
+      }
+      if (!finding || !validateFinding(finding)) {
+        const error = finding ? validateFinding.errors?.[0] : undefined;
+        const field = error?.instancePath || error?.params["missingProperty"] || "item";
+        dropped.push(`#${index + 1} ${field}: ${error?.keyword ?? "type"}`);
+      } else if (!(finding.title as string).trim() || !(finding.file as string).trim()) {
+        dropped.push(`#${index + 1} empty title or file`);
+      } else {
+        issues.push(finding as unknown as RawFinding);
+      }
+    }
+    if (response.issues.length && !issues.length) return undefined;
+    const normalized = { ...response, issues };
+    if (!validateResponse(normalized)) return undefined;
+    return { content: JSON.stringify(normalized), ...(dropped.length ? { dropped } : {}) };
+  },
+};
 
 /** Common language codes/names mapped to the label the LLM prompt uses. Anything not listed is passed through as-is, so any language name works. */
 const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
@@ -566,7 +593,7 @@ export function makeSpecialistHandler(
         messages: [
           {
             role: "system",
-            content: `You are an expert code reviewer. Your specialist focus is given in the final <review_task> message.${UNTRUSTED_INPUT_RULES}\n\nReturn only JSON matching the provided schema: no markdown fences, no prose. Every issue MUST include a numeric "confidence" (0..1); issues without one are discarded. Write the "title", "description", "reason", "suggestion", and "summary" text in ${language} — keep JSON keys, file paths, code identifiers, and severity/category values in English.`,
+            content: `You are an expert code reviewer. Your specialist focus is given in the final <review_task> message.${UNTRUSTED_INPUT_RULES}\n\nReturn only JSON matching the provided schema: no markdown fences, no prose. Every issue MUST include all schema fields, a positive integer line, and numeric "confidence" (0..1). Only a missing issue confidence falls back to overall confidence. Invalid values are rejected. Write the "title", "description", "reason", "suggestion", and "summary" text in ${language} — keep JSON keys, file paths, code identifiers, and severity/category values in English.`,
             cacheable: true,
           },
           { role: "user", content: rendered, cacheable: true },
@@ -581,68 +608,38 @@ export function makeSpecialistHandler(
         // Requesting a schema flips real providers into structured-output mode
         // (ADR-0008). The mock ignores it; both return parseable JSON.
         jsonSchema: SPECIALIST_RESPONSE_SCHEMA,
+        outputValidator: specialistOutputValidator,
       });
 
       if (!completion.ok) return { ok: false, error: completion.error };
 
-      // Strict-JSON mode isn't honored by every real provider/relay — some
-      // still wrap the object in a markdown code fence despite the "no prose"
-      // instruction. Strip it before parsing rather than failing the agent.
-      const raw = completion.value.content.trim();
-      const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(raw);
-      const jsonText = fenced ? fenced[1]! : raw;
-
-      let parsed: {
-        issues?: RawFinding[];
-        confidence?: number;
-        summary?: string;
-      };
-      try {
-        parsed = JSON.parse(jsonText) as typeof parsed;
-      } catch {
+      const validated = completion.value.finishReason === "stop" && specialistOutputValidator.validate(completion.value.content);
+      if (!validated) {
         return {
           ok: false,
           error: {
             category: "validation",
-            code: "agent.bad_json",
-            message: `${spec.name} returned non-JSON content`,
+            code: "agent.invalid_output",
+            message: `${spec.name} returned invalid specialist output`,
           },
         };
       }
-
-      // Light shape validation (no schema lib): drop findings that lack a
-      // title/file. Relays that ignore the schema sometimes omit per-issue
-      // confidence, so fall back to the agent's overall confidence; with
-      // neither, drop the finding rather than invent one. Values are clamped
-      // to [0,1] because the runtime rejects the whole result otherwise.
-      const asConfidence = (v: unknown): number | undefined =>
-        typeof v === "number" && Number.isFinite(v)
-          ? Math.min(1, Math.max(0, v))
-          : undefined;
-      const overallConfidence = asConfidence(parsed.confidence);
-      const findings = (Array.isArray(parsed.issues) ? parsed.issues : [])
-        .filter(
-          (f) =>
-            f !== null &&
-            typeof f === "object" &&
-            typeof f.title === "string" &&
-            f.title.trim() !== "" &&
-            typeof f.file === "string" &&
-            f.file.trim() !== "",
-        )
-        .flatMap((f) => {
-          const confidence = asConfidence(f.confidence) ?? overallConfidence;
-          return confidence === undefined ? [] : [{ ...f, confidence }];
-        });
+      const parsed = JSON.parse(validated.content) as {
+        issues: RawFinding[];
+        confidence: number;
+        summary: string;
+      };
+      const overallConfidence = parsed.confidence;
+      const findings = parsed.issues;
       const issues: Issue[] = findings.map((f, idx) => ({
         id: `${spec.id}.${idx}` as IssueId,
         title: f.title ?? f.description?.slice(0, 80) ?? `${spec.name} finding`,
         description: f.description ?? "",
-        severity: normalizeSeverity(f.severity),
+        severity: f.severity,
         confidence: f.confidence,
         reason: f.reason ?? f.description ?? "flagged by LLM review",
         suggestion: { description: f.suggestion ?? "" },
-        location: { file: f.file ?? "unknown", line: normalizeLine(f.line) },
+        location: { file: f.file ?? "unknown", line: f.line },
         references: [],
         category: f.category ?? spec.focus,
         producedBy: agentId,
@@ -659,6 +656,7 @@ export function makeSpecialistHandler(
         issues,
         confidence: overallConfidence ?? (issues.length === 0 ? 0.9 : 0.7),
         ...(parsed.summary ? { summary: parsed.summary } : {}),
+        ...(validated.dropped ? { dropped: validated.dropped } : {}),
         usage: completion.value.usage,
         model: completion.value.model,
       };

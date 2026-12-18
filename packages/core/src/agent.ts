@@ -55,6 +55,7 @@ export interface AgentExecutionContext {
 
 /** Structured result an agent returns; validated against `outputSchema`. */
 export interface AgentResult {
+  readonly dropped?: readonly string[];
   readonly agentId: AgentId;
   readonly issues: readonly Issue[];
   /** Aggregate confidence for the agent's run (0..1). */

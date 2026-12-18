@@ -135,7 +135,14 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
       .map((i, n) => issueToCandidate(i, n, false));
     const report = evaluateCase(delivered, rejected, c.expectedFindings, c.antiFindings, c.id);
     reports.push(report);
-    outcomes.push({ errors: result.errors });
+    const errors = [...result.errors];
+    for (const specialist of result.execution.specialists) {
+      if (specialist.dropped?.length) errors.push({
+        agentId: specialist.agentId,
+        message: `Discarded ${specialist.dropped.length} invalid finding(s)`,
+      });
+    }
+    outcomes.push({ errors });
 
     const tokens = result.metrics.totalPromptTokens + result.metrics.totalCompletionTokens;
     const cost = result.metrics.totalCostUsd;
@@ -151,7 +158,7 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
     for (const f of delivered) {
       console.log(`    - ${f.severity} ${f.category} ${f.location.file}:${f.location.line ?? "?"} ${redact(f.title)}`);
     }
-    for (const e of result.errors) {
+    for (const e of errors) {
       console.log(`    ! ${e.agentId}: ${redact(e.message)}`);
     }
     rows.push({
@@ -169,7 +176,7 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
       promptTokens: result.metrics.totalPromptTokens,
       completionTokens: result.metrics.totalCompletionTokens,
       costUsd: cost,
-      errors: result.errors.map((e) => ({ agentId: e.agentId, message: redact(e.message) })),
+      errors: errors.map((e) => ({ agentId: e.agentId, message: redact(e.message) })),
     });
   }
 

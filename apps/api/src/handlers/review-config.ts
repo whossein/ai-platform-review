@@ -12,11 +12,19 @@ import type { ProjectStore } from "../project-store.js";
 import type { SecurityContext } from "../security/security-context.js";
 import type { SafeUser, ProjectId, RuleSuppression } from "@ai-review/core";
 import { SPECIALISTS } from "@ai-review/shared";
-import { DEFAULT_RULES } from "@ai-review/orchestrator";
+import { DEFAULT_RULES, PROJECT_LOCKED_AGENTS } from "@ai-review/orchestrator";
 import { SECURITY_RULE_IDS } from "./projects.js";
 
 /** Specialists that can never be switched off. */
-export const LOCKED_AGENT_IDS: ReadonlySet<string> = new Set(["agent.security-reviewer"]);
+export const LOCKED_AGENT_IDS = PROJECT_LOCKED_AGENTS;
+
+export function serverRequiredAgents(): string[] {
+  return (process.env.AI_REVIEW_REQUIRED_AGENTS ?? "").split(",").map(id => id.trim()).filter(Boolean);
+}
+
+function lockedAgentIds() {
+  return new Set([...LOCKED_AGENT_IDS, ...serverRequiredAgents()]);
+}
 
 /** Longest extra guidance accepted per specialist (characters, after trimming). */
 export const MAX_AGENT_INSTRUCTION_LENGTH = 2000;
@@ -46,6 +54,7 @@ export interface ReviewCatalog {
 }
 
 export function reviewCatalogHandler(): ReviewCatalog {
+  const lockedIds = lockedAgentIds();
   return {
     agents: SPECIALISTS.map((s) => ({
       id: s.id,
@@ -53,7 +62,7 @@ export function reviewCatalogHandler(): ReviewCatalog {
       goal: s.goal,
       checklist: s.checklist,
       focus: s.focus,
-      locked: LOCKED_AGENT_IDS.has(s.id),
+      locked: lockedIds.has(s.id),
     })),
     rules: DEFAULT_RULES.map((r) => ({
       id: r.id,
@@ -118,7 +127,8 @@ export async function updateReviewConfigHandler(
     disabledAgents = stringList(body.disabledAgents, "disabledAgents");
     const unknown = disabledAgents.filter((id) => !AGENT_IDS.has(id));
     if (unknown.length > 0) throw fail(400, `Unknown agent id: ${unknown.join(", ")}`);
-    const locked = disabledAgents.filter((id) => LOCKED_AGENT_IDS.has(id));
+    const lockedIds = lockedAgentIds();
+    const locked = disabledAgents.filter((id) => lockedIds.has(id));
     if (locked.length > 0) throw fail(400, `Agent cannot be disabled: ${locked.join(", ")}`);
   }
 

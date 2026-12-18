@@ -1,3 +1,5 @@
+import { serverRequiredAgents } from "./review-config.js";
+import { gradeUnavailableReason } from "../grading.js";
 /**
  * Review handler — Execute multi-agent code review pipeline.
  *
@@ -21,13 +23,16 @@ import type {
   MemoryStore,
   Project,
   RuleSuppression,
+  ReviewExecution,
 } from "@ai-review/core";
 
 export interface ReviewRequest {
+  readonly reviewId?: string;
   readonly diff: string;
   readonly threshold?: number;
   readonly env?: Record<string, string>;
   readonly selectedSpecialists?: readonly string[];
+  readonly selectionMode?: "auto" | "manual" | "rules-only" | undefined;
   readonly memoryStore?: MemoryStore;
   readonly projectId?: string;
   readonly projectName?: string;
@@ -54,6 +59,7 @@ export interface ReviewRequest {
 }
 
 export interface ReviewResponse {
+  execution: ReviewExecution;
   reviewDigest?: string;
   markdown: string;
   json: any;
@@ -121,11 +127,14 @@ export async function reviewHandler(
   const result = await runReview(
     agentRegistry,
     {
+      ...(request.reviewId ? { reviewId: request.reviewId } : {}),
       diff: rawDiff,
       files: parsedFiles,
       ...(threshold !== undefined ? { confidenceThreshold: threshold } : {}),
       env: mergedEnv,
-      ...(Array.isArray(selectedSpecialists) ? { selectedSpecialists } : {}),
+      requiredAgents: serverRequiredAgents(),
+      ...(request.selectionMode !== undefined ? { selectionMode: request.selectionMode } : {}),
+      ...(selectedSpecialists !== undefined ? { selectedSpecialists } : {}),
       ...(effectiveMemoryStore ? { memoryStore: effectiveMemoryStore } : {}),
       ...(customInstructions ? { customInstructions } : {}),
       ...(projectName ? { projectName } : {}),
@@ -138,18 +147,21 @@ export async function reviewHandler(
     extraProviders
   );
 
+  const unavailableReason = gradeUnavailableReason(result.execution);
+  const execution = {
+    ...result.execution,
+    grading: unavailableReason ? { unavailableReason } : {},
+  };
   return {
+    execution,
     ...(parseChangeRequestUrl(diff) ? { reviewDigest: reviewDigest(rawDiff) } : {}),
     markdown: result.markdown,
-    json: JSON.parse(result.json),
+    json: { ...JSON.parse(result.json), execution },
     accepted: result.accepted,
     total: result.total,
     issues: result.issues,
     llmConfigured: providersFromEnv(mergedEnv).length > 0,
-    mode:
-      Array.isArray(selectedSpecialists) && selectedSpecialists.length === 0
-        ? "rules-only"
-        : "ai",
+    mode: result.execution.mode,
     errors: result.errors ?? [],
     metrics: result.metrics,
   };

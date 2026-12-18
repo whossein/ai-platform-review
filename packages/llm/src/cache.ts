@@ -34,6 +34,7 @@ export function llmRequestKey(
 ): CacheKey {
   const canonical = {
     namespace,
+    validatorVersion: request.outputValidator?.version ?? null,
     preferredTier: request.preferredTier ?? null,
     model: request.model ?? "(routed)",
     messages: request.messages.map((m) => ({
@@ -45,6 +46,14 @@ export function llmRequestKey(
     jsonSchema: request.jsonSchema ?? null,
   };
   return `llm_response:${hashObject(canonical)}` as CacheKey;
+}
+
+function cacheable(request: Completable, response: LLMResponse): LLMResponse | undefined {
+  if (response.finishReason !== "stop") return undefined;
+  if (!request.outputValidator) return request.jsonSchema ? undefined : response;
+  const parsed = request.outputValidator.validate(response.content);
+  if (!parsed || parsed.dropped?.length) return undefined;
+  return { ...response, content: parsed.content };
 }
 
 export class CachingLLMClient implements LLMClient {
@@ -70,16 +79,20 @@ export class CachingLLMClient implements LLMClient {
   }
 
   async complete(request: Completable): AsyncResult<LLMResponse> {
+    if (request.repair) return this.inner.complete(request);
     const key = llmRequestKey(request, this.namespace);
 
     const cached = await this.cache.get(key);
-    if (cached.ok && cached.value) {
+    const entry = cached.ok && cached.value;
+    const valid = entry && cacheable(request, entry.value);
+    if (entry && !valid) await this.cache.invalidate(key);
+    if (valid) {
       this.cacheHits++;
       // Zero out usage: a cache hit costs nothing, and report it as cached.
       return {
         ok: true,
         value: {
-          ...cached.value.value,
+          ...valid,
           usage: {
             promptTokens: 0,
             completionTokens: 0,
@@ -92,12 +105,9 @@ export class CachingLLMClient implements LLMClient {
 
     this.cacheMisses++;
     const result = await this.inner.complete(request);
-    if (result.ok) {
-      // Only cache successful, non-error completions.
-      if (result.value.finishReason !== "error") {
-        await this.cache.set(key, result.value);
-      }
-    }
+    const normalized = result.ok && cacheable(request, result.value);
+    if (normalized) await this.cache.set(key, normalized);
+    // The consumer needs the original content to report discarded findings.
     return result;
   }
 }

@@ -165,6 +165,12 @@ export interface ProjectMergeRequest {
   readonly author?: MergeRequestAuthor | undefined;
   readonly grade?: MergeRequestGrade | undefined;
   readonly suggestedGrade?: MergeRequestSuggestedGrade | undefined;
+  /** Tracks the latest attempt separately from the last eligible suggestion. */
+  readonly latestReviewGrade?: {
+    readonly reviewId: string;
+    readonly computedAt: IsoTimestamp;
+    readonly unavailableReason?: import("./review.js").GradeUnavailableReason;
+  };
   readonly aiUsage?: MergeRequestAiUsage | undefined;
   readonly createdAt: IsoTimestamp;
   readonly updatedAt: IsoTimestamp;
@@ -174,6 +180,8 @@ export interface ProjectMergeRequest {
  * Review summary associated with a Project.
  */
 export interface ProjectReviewRecord {
+  readonly gradeUnavailableReason?: import("./review.js").GradeUnavailableReason;
+  readonly execution?: import("./review.js").ReviewExecution;
   readonly id: string;
   readonly projectId: ProjectId;
   readonly mergeRequestId?: string | undefined;

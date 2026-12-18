@@ -73,3 +73,21 @@ it("does not start a provider after the deadline", async () => {
   expect((await guarded!.complete(request)).ok).toBe(false);
   expect(provider.complete).not.toHaveBeenCalled();
 });
+
+it("refuses an output repair when the first generation spent the remaining budget", async () => {
+  const { withOutputRepair } = await import("./output-repair.js");
+  const provider = stub("only");
+  provider.complete.mockResolvedValueOnce({
+    ok: true, value: { model, content: "bad", finishReason: "stop",
+      usage: { promptTokens: 300, completionTokens: 195 } },
+  });
+  const [guarded] = budgetProviders([provider], { ...reviewBudget(), tokenBudget: 500 });
+  const client = withOutputRepair({
+    complete: req => guarded!.complete({ ...req, model }),
+  });
+  const result = await client.complete({
+    ...request, outputValidator: { version: "1", validate: () => undefined },
+  });
+  expect(provider.complete).toHaveBeenCalledTimes(1);
+  expect(result.ok && result.value.usage.promptTokens).toBe(300);
+});

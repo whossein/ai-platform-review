@@ -244,3 +244,15 @@ describe("RoutingLLMClient rate limits", () => {
     expect(peak).toBe(2);
   });
 });
+
+it.each([429, 503, 400])("does not retry or fail over a schema repair on HTTP %i", async status => {
+  const seen = { calls: 0 };
+  const { c, sleeps } = client([
+    provider("first", scripted([{ status, body: { error: "bad response_format" } }], seen)),
+    provider("other", scripted([OK], seen)),
+  ]);
+  const answer = await c.complete({ ...REQ, repair: true, jsonSchema: { type: "object" } });
+  expect(answer.ok).toBe(false);
+  expect(seen.calls).toBe(1);
+  expect(sleeps).toEqual([]);
+});

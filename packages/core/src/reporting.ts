@@ -15,6 +15,7 @@ export type ReportFormat =
 
 /** The adjudicated data a report is rendered from. */
 export interface ReportInput {
+  readonly execution?: import("./review.js").ReviewExecution;
   readonly issues: readonly AdjudicatedIssue[];
   readonly metrics: ReviewMetrics;
   /** Short, structured overview produced by the Reporter agent. */

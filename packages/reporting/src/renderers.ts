@@ -62,6 +62,18 @@ export class MarkdownReporter implements Reporter {
     const lines: string[] = [];
     lines.push("# AI Code Review");
     lines.push("");
+    if (input.execution) {
+      const { reviewId, status, mode, specialists, reasons } = input.execution;
+      const planned = specialists.filter(s => s.status !== "excluded");
+      const done = planned.filter(s => s.status === "completed").length;
+      lines.push(`**Review: ${status}** · ${mode} · ${done}/${planned.length} specialists · \`${reviewId}\``, "");
+      if (reasons.length) lines.push(`Limitations: ${reasons.join(", ")}`, "");
+      for (const s of planned) {
+        if (s.dropped?.length) lines.push(`- ${s.agentId} discarded ${s.dropped.length} finding(s): ${s.dropped.join(", ")}`);
+        lines.push(`- ${s.agentId}: ${s.status} (${s.attempts} attempts)${s.reason ? " — " + s.reason : ""}`);
+      }
+      lines.push("");
+    }
     lines.push(input.summary);
     lines.push("");
     lines.push(
@@ -110,6 +122,7 @@ export class JsonReporter implements Reporter {
 
   async render(input: ReportInput): AsyncResult<Report> {
     const payload = {
+      ...(input.execution ? { execution: input.execution } : {}),
       summary: input.summary,
       metrics: input.metrics,
       issues: sortIssues(input.issues.filter((i) => i.accepted)),

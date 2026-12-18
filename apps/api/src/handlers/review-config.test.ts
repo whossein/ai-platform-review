@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -63,6 +63,13 @@ describe("updateReviewConfigHandler", () => {
     id = (await store.createProject({ name: "P", repositoryUrl: "https://gitlab.example.com/a/b" })).id;
   });
   afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+  it("locks deployment-required specialists in both catalog and saved settings", async ({ onTestFinished }) => {
+    vi.stubEnv("AI_REVIEW_REQUIRED_AGENTS", " agent.react-reviewer,agent.code-reviewer ");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    expect(reviewCatalogHandler().agents.find(a => a.id === "agent.react-reviewer")?.locked).toBe(true);
+    expect(await status(put({ disabledAgents: ["agent.react-reviewer"] }))).toBe(400);
+  });
 
   it("a project without any of the fields stays valid and unchanged", async () => {
     const p = await stored();

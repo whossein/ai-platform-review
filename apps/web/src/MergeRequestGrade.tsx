@@ -1,3 +1,4 @@
+import { currentSuggestedGrade } from "./review-grade.js";
 import { useState } from "react";
 import { Sparkles, Pencil, Check, X } from "lucide-react";
 import { gradeMergeRequest, type ProjectMergeRequest } from "./api.js";
@@ -27,7 +28,7 @@ export function MergeRequestGrade({ mr, canGrade, onUpdated }: Props): React.JSX
   const [error, setError] = useState<string | null>(null);
 
   const startEdit = (initial?: number) => {
-    setScore(String(initial ?? mr.grade?.score ?? mr.suggestedGrade?.score ?? ""));
+    setScore(String(initial ?? mr.grade?.score ?? currentSuggestedGrade(mr)?.score ?? ""));
     setNote(mr.grade?.note ?? "");
     setError(null);
     setEditing(true);
@@ -48,7 +49,7 @@ export function MergeRequestGrade({ mr, canGrade, onUpdated }: Props): React.JSX
 
   const parsed = Number(score);
   const valid = score.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 10;
-  const suggestion = mr.suggestedGrade;
+  const suggestion = currentSuggestedGrade(mr);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.8rem", minWidth: 0 }}>
@@ -74,6 +75,10 @@ export function MergeRequestGrade({ mr, canGrade, onUpdated }: Props): React.JSX
       {mr.grade?.note && !editing && (
         <span style={{ color: "var(--muted)", fontStyle: "italic" }}>“{mr.grade.note}”</span>
       )}
+
+      {!suggestion && !editing && <span style={{ color: "var(--muted)" }}>Suggested grade unavailable · {mr.latestReviewGrade?.unavailableReason ?? "coverage unknown"}</span>}
+
+      {!suggestion && mr.suggestedGrade && !editing && <span style={{ color: "var(--muted)" }}>Previous suggestion: {mr.suggestedGrade.score}/10 · Review {mr.suggestedGrade.reviewId} · {new Date(mr.suggestedGrade.computedAt).toLocaleString()}</span>}
 
       {suggestion && !editing && (
         <div

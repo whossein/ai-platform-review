@@ -10,6 +10,7 @@
  * unknown ids) leaves the input untouched.
  */
 
+import { Ajv } from "ajv";
 import type { AsyncResult, LLMClient, LLMResponse } from "@ai-review/core";
 import { untrustedBlock } from "@ai-review/core";
 import { groupKey, mergeDefect, type CritiquedIssue } from "./critic.js";
@@ -100,10 +101,13 @@ function renderGroups(
   return untrustedBlock("candidate_groups", text);
 }
 
+const validateDedupSchema = new Ajv().compile(LLM_DEDUP_RESPONSE_SCHEMA);
+
 function parseMerges(
   content: string,
   groups: readonly number[][],
-): number[][] | undefined {
+): { content: string; merges: number[][] } | undefined {
+  if (typeof content !== "string") return undefined;
   const raw = content.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(raw);
   let parsed: unknown;
@@ -112,33 +116,28 @@ function parseMerges(
   } catch {
     return undefined;
   }
-  const list = (parsed as { groups?: unknown } | null)?.groups;
-  if (!Array.isArray(list)) return undefined;
-
+  if (!validateDedupSchema(parsed)) return undefined;
+  const list = (parsed as { groups: { group: number; same: number[][] }[] }).groups;
+  const seenGroups = new Set<number>();
   const merges: number[][] = [];
   for (const entry of list) {
-    const e = entry as { group?: unknown; same?: unknown };
-    if (!Number.isInteger(e?.group) || !Array.isArray(e.same)) continue;
-    const members = groups[(e.group as number) - 1];
-    if (!members) continue;
+    const members = groups[entry.group - 1];
+    if (!members || seenGroups.has(entry.group)) return undefined;
+    seenGroups.add(entry.group);
     const used = new Set<number>();
-    for (const set of e.same) {
-      if (!Array.isArray(set)) continue;
+    for (const set of entry.same) {
+      if (set.length < 2) return undefined;
       const picked: number[] = [];
       for (const n of set) {
-        const idx = Number.isInteger(n) ? members[(n as number) - 1] : undefined;
-        // Each finding joins at most one merge; unknown numbers are ignored.
-        if (idx !== undefined && !used.has(idx) && !picked.includes(idx)) {
-          picked.push(idx);
-        }
+        const idx = members[n - 1];
+        if (idx === undefined || used.has(idx)) return undefined;
+        used.add(idx);
+        picked.push(idx);
       }
-      if (picked.length >= 2) {
-        picked.forEach((p) => used.add(p));
-        merges.push(picked);
-      }
+      merges.push(picked);
     }
   }
-  return merges;
+  return { content: JSON.stringify(parsed), merges };
 }
 
 /**
@@ -179,6 +178,11 @@ export async function llmDedup(
       maxTokens: 800,
       preferredTier: "cheap",
       jsonSchema: LLM_DEDUP_RESPONSE_SCHEMA,
+      outputValidator: {
+        version: "dedup-v1",
+        validate: (content: string) =>
+          parseMerges(content, groups),
+      },
     }) as AsyncResult<LLMResponse>);
   } catch (err) {
     return unchanged({
@@ -194,12 +198,12 @@ export async function llmDedup(
   }
 
   const response = result.value;
-  const merges = parseMerges(response.content, groups);
+  const merges = response.finishReason === "stop" && parseMerges(response.content, groups)?.merges;
   if (!merges) {
     return unchanged({
       called: true,
       response,
-      warning: "llm dedup returned invalid JSON",
+      warning: "llm dedup returned invalid output",
     });
   }
 

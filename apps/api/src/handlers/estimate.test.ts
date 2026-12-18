@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { MapAgentRegistry } from "@ai-review/agent-runtime";
 import { SPECIALISTS, makeSpecialistDefinition } from "@ai-review/shared";
 import { estimateHandler } from "./estimate.js";
@@ -44,6 +44,8 @@ describe("estimateHandler routing-aware pricing", () => {
       registry(),
     );
     const byAgent = Object.fromEntries((res.agentRouting ?? []).map((r) => [r.agent, r.model]));
+    expect(res.agentRouting?.find(a => a.agentId === "agent.security-reviewer")?.model).toBe("premium-model");
+    expect(res.specialists.find(a => a.id === "agent.security-reviewer")?.estimatedCostUsd).toBeCloseTo(cost(10, 20), 8);
     expect(byAgent["Security Reviewer"]).toBe("premium-model");
     expect(byAgent["Code Reviewer"]).toBe("cheap-model");
     expect(byAgent["Performance Reviewer"]).toBe("mid-model");
@@ -100,5 +102,60 @@ describe("estimateHandler project settings", () => {
     expect(off.agents.length).toBe(base.agents.length - 1);
     expect(off.estimatedTokens).toBeLessThan(base.estimatedTokens);
     expect(off.skipped.length).toBe(base.skipped.length + 1);
+  });
+});
+
+describe("estimateHandler specialist selection", () => {
+  it("uses stable IDs, deduplicates selections, and honors required agents", async ({ onTestFinished }) => {
+    vi.stubEnv("AI_REVIEW_REQUIRED_AGENTS", " agent.security-reviewer ");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const result = await estimateHandler({
+      diff: DIFF,
+      env: { AI_REVIEW_LLM_PROVIDER: "mock" },
+      selectionMode: "manual",
+      selectedSpecialists: ["agent.code-reviewer", "agent.code-reviewer"],
+      disabledAgents: ["agent.security-reviewer"],
+    }, registry());
+    expect(result.selectionMode).toBe("manual");
+    expect(result.totalAgents).toBe(2);
+    expect([...result.agents].sort()).toEqual(["Code Reviewer", "Security Reviewer"]);
+    expect(result.specialists.find(s => s.id === "agent.security-reviewer")).toMatchObject({
+      name: "Security Reviewer", selected: true, required: true,
+    });
+    expect(result.specialists.find(s => s.id === "agent.performance-reviewer")).toMatchObject({
+      selected: false, required: false,
+    });
+  });
+
+  it("exposes disabled specialists and preserves legacy empty selection", async () => {
+    const result = await estimateHandler({
+      diff: DIFF,
+      selectedSpecialists: [],
+      disabledAgents: ["agent.performance-reviewer"],
+    }, registry());
+    expect(result.selectionMode).toBe("rules-only");
+    expect(result.totalAgents).toBe(0);
+    expect(result.agents).toEqual([]);
+    expect(result.specialists.find(s => s.id === "agent.performance-reviewer")).toMatchObject({
+      disabled: true, selected: false,
+    });
+  });
+
+  it("accepts legacy specialist names", async () => {
+    const result = await estimateHandler({
+      diff: DIFF,
+      selectedSpecialists: ["Code Reviewer"],
+    }, registry());
+    expect(result.agents).toContain("Code Reviewer");
+    expect(result.specialists.find(s => s.id === "agent.code-reviewer")?.selected).toBe(true);
+  });
+
+  it("rejects unknown IDs and empty explicit manual selections", async () => {
+    for (const selection of [
+      { selectionMode: "manual" as const, selectedSpecialists: [] },
+      { selectionMode: "manual" as const, selectedSpecialists: ["agent.missing"] },
+    ]) {
+      await expect(estimateHandler({ diff: DIFF, ...selection }, registry())).rejects.toThrow();
+    }
   });
 });

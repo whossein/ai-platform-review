@@ -70,3 +70,33 @@ export interface SnapshotStore {
 export interface ReviewOrchestrator {
   review(request: ReviewRequest): AsyncResult<ReviewOutcome>;
 }
+
+/** Actual review coverage, independent of whether a report could be rendered. */
+export interface SpecialistExecution {
+  readonly dropped?: readonly string[];
+  readonly agentId: string;
+  readonly status: "completed" | "failed" | "skipped" | "excluded";
+  readonly attempts: number;
+  readonly reason?: string;
+  readonly startedAt?: number;
+  readonly finishedAt?: number;
+}
+
+export type SpecialistSelectionMode = "auto" | "manual" | "rules-only";
+
+export interface ReviewExecution {
+  readonly selectionMode?: SpecialistSelectionMode;
+  readonly reviewId: string;
+  readonly mode: "ai" | "rules-only";
+  readonly status: "completed" | "partial" | "failed" | "cancelled";
+  readonly reasons: readonly string[];
+  readonly specialists: readonly SpecialistExecution[];
+  readonly stages: readonly import("./workflow.js").StageState[];
+  readonly workflowStatus: import("./workflow.js").WorkflowStatus;
+  readonly finalized: boolean;
+  /** Set by the API after checking coverage. Absent in older saved runs. */
+  readonly grading?: { readonly unavailableReason?: GradeUnavailableReason };
+}
+
+export type GradeUnavailableReason =
+  | "coverage-unknown" | "rules-only" | "partial" | "failed" | "cancelled" | "insufficient-coverage";

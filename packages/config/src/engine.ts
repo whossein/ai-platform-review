@@ -39,14 +39,20 @@ export class DefaultRuleEngine implements RuleEngine {
 
   async run(ctx: RuleContext) {
     const findings: RuleFinding[] = [];
+    const failedRuleIds: string[] = [];
     for (const rule of this.registry.list()) {
-      const res = await rule.run(ctx);
-      if (res.ok) findings.push(...res.value);
+      try {
+        const res = await rule.run(ctx);
+        if (res.ok) findings.push(...res.value);
+        else failedRuleIds.push(rule.id);
+      } catch {
+        failedRuleIds.push(rule.id);
+      }
     }
     const coveredConcerns = [
       ...new Set(findings.map((f) => f.ruleKind)),
     ] as RuleKind[];
-    const result: RuleEngineResult = { findings, coveredConcerns };
+    const result: RuleEngineResult = { findings, coveredConcerns, ...(failedRuleIds.length ? { failedRuleIds } : {}) };
     return { ok: true as const, value: result };
   }
 }

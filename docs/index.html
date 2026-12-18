@@ -63,6 +63,7 @@
 
 <!-- ===================================================== ENGLISH -->
 <div data-lang="en" lang="en" dir="ltr">
+<div class="mx-auto max-w-6xl px-6 py-3 text-muted">Review results and queued jobs show execution status, limitations and specialist coverage. Older reviews may show coverage as unknown. Only validated AI responses enter the cache. Reviews with discarded findings show partial coverage. Enable <code>AI_REVIEW_OUTPUT_REPAIR=1</code> for one optional uncached retry within budget.</div>
 
   <header class="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
     <nav class="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
@@ -168,7 +169,7 @@
             <span id="project-registry"></span>
             <i class="ph ph-buildings text-2xl text-accent"></i>
             <h3 class="mt-4 text-xl font-semibold">Built for teams</h3>
-            <p class="mt-2 max-w-[60ch] text-muted">Projects with their own guidelines, roles from Owner to Viewer, Git tokens encrypted at rest and an audit log of every change. Reviewers grade each merge request and see per-developer averages. In the Skills &amp; Rules tab, managers switch specialists and rules on or off per project and add guidance for each specialist; security checks always stay on.</p>
+            <p class="mt-2 max-w-[60ch] text-muted">Projects with their own guidelines, roles from Owner to Viewer, Git tokens encrypted at rest and an audit log of every change. Reviewers grade each merge request and see per-developer averages. Suggested grades require a complete AI review with specialist coverage. Older suggestions are labeled as historical, and manual grades stay unchanged. In the Skills &amp; Rules tab, managers switch specialists and rules on or off per project and add guidance for each specialist; project settings protect the security reviewer. Choose automatic planning, manual selection by stable ID, or Rules only without AI calls. Estimates show server-required reviewers before you start.</p>
             <ul class="mt-6 flex flex-wrap gap-2 text-sm">
               <li class="rounded-full border border-line bg-panel px-3 py-1">Owner</li>
               <li class="rounded-full border border-line bg-panel px-3 py-1">Manager</li>
@@ -237,6 +238,7 @@ npm install && npm run dev</code></pre>
 
 <!-- ===================================================== PERSIAN -->
 <div data-lang="fa" lang="fa" dir="rtl" hidden>
+<div class="mx-auto max-w-6xl px-6 py-3 text-muted">وضعیت اجرا، دلیل محدودیت‌ها و پوشش متخصص‌ها را در نتیجه و صف بررسی ببینید. برای بررسی‌های قدیمی ممکن است پوشش نامعلوم باشد. فقط جواب معتبر توی کش می‌مونه. اگه بعضی یافته‌ها حذف بشن، بررسی ناقص نشون داده می‌شه. با <code dir="ltr">AI_REVIEW_OUTPUT_REPAIR=1</code> می‌تونی یک تلاش اضافه بدون کش و در حد بودجه فعال کنی.</div>
 
   <header class="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
     <nav class="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
@@ -337,7 +339,7 @@ npm install && npm run dev</code></pre>
           <article class="dots reveal rounded-2xl border border-line bg-panel p-7 md:col-span-4">
             <i class="ph ph-buildings text-2xl text-accent"></i>
             <h3 class="mt-4 text-xl font-bold">ساخته‌شده برای تیم</h3>
-            <p class="mt-2 max-w-[60ch] leading-loose text-muted">هر پروژه راهنمای خودش رو داره، برای هر نفر سطح دسترسی تعیین می‌کنی، توکن‌های گیت رمزنگاری‌شده ذخیره می‌شن و همه‌ی تغییرها ثبت می‌شه. به هر MR نمره می‌دی و میانگین هر توسعه‌دهنده رو می‌بینی. توی تب Skills &amp; Rules مدیر پروژه ریویوکننده‌ها و قانون‌ها رو روشن و خاموش می‌کنه و به هر کدوم دستور اضافه می‌ده؛ چک‌های امنیتی همیشه روشن می‌مونن.</p>
+            <p class="mt-2 max-w-[60ch] leading-loose text-muted">هر پروژه راهنمای خودش رو داره، برای هر نفر سطح دسترسی تعیین می‌کنی، توکن‌های گیت رمزنگاری‌شده ذخیره می‌شن و همه‌ی تغییرها ثبت می‌شه. به هر MR نمره می‌دی و میانگین هر توسعه‌دهنده رو می‌بینی. سیستم فقط بعد از ریویوی کامل هوش مصنوعی با پوشش متخصص‌ها نمره پیشنهاد می‌ده. پیشنهادهای قدیمی مشخص می‌شن و نمره‌ی دستی عوض نمی‌شه. توی تب Skills &amp; Rules مدیر پروژه ریویوکننده‌ها و قانون‌ها رو روشن و خاموش می‌کنه و به هر کدوم دستور اضافه می‌ده؛ متخصص امنیت رو نمی‌شه از تنظیمات پروژه خاموش کرد. می‌تونی انتخاب رو خودکار بذاری، متخصص‌ها رو دستی انتخاب کنی یا فقط قوانین رو بدون تماس با مدل اجرا کنی. انتخاب‌ها با شناسه ذخیره می‌شن و متخصص‌های اجباری توی تخمین هزینه مشخصن.</p>
             <ul class="mt-6 flex flex-wrap gap-2 text-sm" dir="ltr">
               <li class="rounded-full border border-line bg-panel px-3 py-1">Owner</li>
               <li class="rounded-full border border-line bg-panel px-3 py-1">Manager</li>

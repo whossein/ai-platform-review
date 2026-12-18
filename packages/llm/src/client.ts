@@ -243,7 +243,7 @@ export class RoutingLLMClient implements LLMClient {
         const result = await this.gated(provider.id, () =>
           provider.complete({ ...request, model }),
         );
-        if (result.ok) return result;
+        if (result.ok || request.repair) return result;
         firstFailure ??= result;
         if (!canFailOver(result.error)) return firstFailure;
         if (isRateLimited(result.error)) {

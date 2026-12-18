@@ -65,6 +65,7 @@ export interface RuleRegistry {
 
 /** Aggregated deterministic result folded into `SharedContext`. */
 export interface RuleEngineResult {
+  readonly failedRuleIds?: readonly string[];
   readonly findings: readonly RuleFinding[];
   /** Concerns fully covered deterministically, so agents can skip them. */
   readonly coveredConcerns: readonly RuleKind[];

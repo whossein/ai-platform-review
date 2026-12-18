@@ -1,3 +1,4 @@
+import { currentSuggestedGrade } from "./review-grade.js";
 import { useMemo, useState } from "react";
 import { UserRound, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import type { ProjectMergeRequest } from "./api.js";
@@ -54,7 +55,7 @@ export function ProjectDevelopersTab({ mergeRequests, onNavigateToReview }: Prop
       ...r,
       gradedCount: r.mrs.filter((m) => m.grade).length,
       avgGrade: avg(r.mrs.flatMap((m) => (m.grade ? [m.grade.score] : []))),
-      avgSuggested: avg(r.mrs.flatMap((m) => (m.suggestedGrade ? [m.suggestedGrade.score] : []))),
+      avgSuggested: avg(r.mrs.flatMap((m) => (currentSuggestedGrade(m) ? [currentSuggestedGrade(m)!.score] : []))),
     }));
     list.sort((a, b) => b.mrs.length - a.mrs.length);
     return { rows: list, unknownCount: unknown };
@@ -135,7 +136,7 @@ export function ProjectDevelopersTab({ mergeRequests, onNavigateToReview }: Prop
                     <span style={{ color: mr.grade ? scoreColor(mr.grade.score) : "var(--muted)" }}>
                       {mr.grade ? `Grade ${mr.grade.score}` : "Not graded"}
                     </span>
-                    {mr.suggestedGrade && (
+                    {currentSuggestedGrade(mr) && mr.suggestedGrade && (
                       <span style={{ color: "var(--muted)" }} title={mr.suggestedGrade.reason}>
                         Suggested {mr.suggestedGrade.score}
                       </span>
@@ -157,7 +158,7 @@ export function ProjectDevelopersTab({ mergeRequests, onNavigateToReview }: Prop
                             {mr.grade.note ? <>: <em style={{ color: "var(--text)" }}>“{mr.grade.note}”</em></> : " (no note)"}
                           </span>
                         )}
-                        {mr.suggestedGrade && <span>Suggestion reason: {mr.suggestedGrade.reason}</span>}
+                        {currentSuggestedGrade(mr) && mr.suggestedGrade && <span>Suggestion reason: {mr.suggestedGrade.reason}</span>}
                       </div>
                     )}
                   </div>

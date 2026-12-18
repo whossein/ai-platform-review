@@ -14,6 +14,7 @@ describe("review capacity summary", () => {
     expect(summarizeMetrics({ ...metrics, maxActive: 0, completed: 0 })).toEqual({
       utilization: 0, averageSeconds: null,
     });
+    expect(summarizeMetrics({ ...metrics, partial: 1, cancelled: 1 }).averageSeconds).toBe(2);
     expect(summarizeMetrics({ ...metrics, denied: 2, failed: 2 }).averageSeconds).toBe(1.5);
     expect(summarizeMetrics({ ...metrics, active: 10 }).utilization).toBe(100);
   });

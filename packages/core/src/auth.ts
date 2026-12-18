@@ -177,7 +177,10 @@ export type AuditAction =
   | "GIT_CREDENTIAL_CONNECTED"
   | "GIT_CREDENTIAL_REVOKED"
   | "REVIEW_STARTED"
-  | "REVIEW_COMPLETED";
+  | "REVIEW_COMPLETED"
+  | "REVIEW_PARTIAL"
+  | "REVIEW_FAILED"
+  | "REVIEW_CANCELLED";
 
 export interface AuditLogEntry {
   readonly id: string;
