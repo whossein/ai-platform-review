@@ -1,3 +1,4 @@
+import { SavedReport } from "./SavedReport.js";
 import { executionLabel, ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useCallback, useEffect, useState } from "react";
 import { ListTodo, RefreshCw, X } from "lucide-react";
@@ -86,6 +87,7 @@ export function ReviewQueueView() {
               {(job.execution || ["completed", "failed", "cancelled"].includes(job.status)) && <ReviewExecutionDetails execution={job.execution} language={language} />}
               <small>{t.created} · {new Date(job.createdAt).toLocaleString(language === "fa" ? "fa-IR" : "en-US")}</small></div>
             <span className="rq-status">{job.execution ? executionLabel(job.execution, language) : t[job.status as keyof typeof t] ?? job.status}</span>
+            {job.execution && <SavedReport projectId={job.projectId} reviewId={job.execution.reviewId} language={language} />}
             {canCancelJob(job) && <button className="rq-button" disabled={busy} onClick={() => void mutate("/api/review-jobs/" + encodeURIComponent(job.id), { method: "DELETE" })}><X size={15} /> {t.cancel}</button>}
           </li>)}</ul>}
       </div>

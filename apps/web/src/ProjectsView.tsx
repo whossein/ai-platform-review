@@ -1,3 +1,4 @@
+import { SavedReport } from "./SavedReport.js";
 import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -1147,6 +1148,7 @@ export function ProjectsView({
                             gap: "1rem",
                           }}
                         >
+                          <SavedReport projectId={projectDetails.project.id} reviewId={rev.id} />
                           <span>Issues Found: {rev.issuesCount}</span>
                           <span>Accepted: {rev.acceptedCount}</span>
                           {rev.criticalCount > 0 && (

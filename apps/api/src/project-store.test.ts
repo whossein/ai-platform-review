@@ -1,3 +1,4 @@
+import { savedReport } from "./saved-report.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -18,6 +19,22 @@ describe("ProjectStore & Registry", () => {
     try {
       await fs.rm(tmpDir, { recursive: true, force: true });
     } catch {}
+  });
+
+  it("limits report data, hides it in lists and evicts it with project history", async () => {
+    const { project } = await store.findOrCreateFromUrl("https://gitlab.example.com/test/repo/-/merge_requests/1");
+    const report = savedReport("digest", [{
+      title: "redact me-secret", description: "glpat-faketoken12345", reason: "unsafe",
+      location: { file: "db.ts", line: 42 }, prompt: "internal-input",
+    } as never], ["me-secret"]);
+    const params = { projectId: project.id, target: "test", result: { issues: [], markdown: "me-secret" } };
+    await store.recordReview({ ...params, reviewId: "first", report });
+    const data = await fs.readFile(path.join(tmpDir, "projects.json"), "utf8");
+    expect(data).not.toMatch(/me-secret|glpat-faketoken12345|internal-input/);
+    expect((await store.getProject(project.id))?.reviews[0]).not.toHaveProperty("report");
+    expect((await store.getReport(project.id, "first"))?.findings[0]?.line).toBe(42);
+    for (let i=0; i<100; i++) await store.recordReview({ ...params, reviewId: String(i) });
+    expect(await store.getReport(project.id, "first")).toBeUndefined();
   });
 
   it("keeps imported claims and old scores out of both project averages", async () => {

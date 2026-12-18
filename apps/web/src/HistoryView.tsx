@@ -1,3 +1,4 @@
+import { SavedReport } from "./SavedReport.js";
 import { ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect } from "react";
@@ -290,6 +291,7 @@ function HistoryCard({
               marginBottom: "1rem",
             }}
           >
+            {record.projectId && record.result.execution && <SavedReport projectId={record.projectId} reviewId={record.result.execution.reviewId} />}
             <h4 style={{ margin: 0 }}>Review Findings</h4>
           </div>
 
