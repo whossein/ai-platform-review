@@ -20,6 +20,7 @@ const rootPackage = JSON.parse(
 
 export default defineConfig({
   plugins: [react()],
+  resolve: { dedupe: ["react", "react-dom"] },
   define: {
     __APP_VERSION__: JSON.stringify(releaseVersion()),
   },

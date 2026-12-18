@@ -45,6 +45,14 @@ jobs:
       # Boots dist/server.cjs against a fake GitLab + fake LLM; no secrets needed.
       - name: E2E smoke test
         run: npm run e2e
+      - name: Render the production app in Chromium
+        run: |
+          npx --no-install playwright install --with-deps chromium --only-shell
+          npm run test:browser
+      - name: Check packaged desktop contents
+        run: |
+          npx --no-install electron-builder --dir --publish never
+          node scripts/check-desktop.mjs
 
   # Fails a PR that adds a dependency with a known high/critical vulnerability.
   dependency-review:

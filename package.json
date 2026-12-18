@@ -31,7 +31,8 @@
     "db:migrate": "tsx scripts/migrate-storage.ts",
     "test:load": "node scripts/team-load.mjs",
     "backup": "node scripts/backup.mjs",
-    "test:postgres": "tsx scripts/test-postgres.ts"
+    "test:postgres": "tsx scripts/test-postgres.ts",
+    "test:browser": "node scripts/browser-smoke.mjs"
   },
   "dependencies": {
     "@ai-review/agent-runtime": "*",
@@ -52,6 +53,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
+    "@electron/asar": "4.3.4",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "concurrently": "^10.1.0",
@@ -59,6 +61,7 @@
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "husky": "^9.1.7",
+    "playwright": "1.66.1",
     "semantic-release": "^25.0.9",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
@@ -95,6 +98,12 @@
     }
   },
   "overrides": {
-    "semver@7": "7.8.6"
+    "semver@7": "7.8.6",
+    "app-builder-lib": {
+      "tar": "8.1.9"
+    },
+    "node-gyp": {
+      "tar": "8.1.9"
+    }
   }
 }

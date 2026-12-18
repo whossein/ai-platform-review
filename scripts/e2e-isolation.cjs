@@ -2,6 +2,9 @@
 const net = require("node:net");
 const listen = net.Server.prototype.listen;
 net.Server.prototype.listen = function (port, host, ...args) {
+  if (port === 0 && process.send) {
+    this.once("listening", () => process.send({ port: this.address().port }));
+  }
   return listen.call(this, port, "127.0.0.1", ...args);
 };
 const send = global.fetch;
