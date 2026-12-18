@@ -515,6 +515,14 @@ try {
     await sleep(100);
   }
   check("queued review completed",jobState==="completed",jobState);
+  const job = (await api("GET",queuePath,null,dev.token)).body.jobs.find(j => j.id === queued.job.id);
+  const savedPath = project + "/reviews/" + job.execution.reviewId;
+  const callsBefore = llmPrompts.length;
+  const saved = await status("queue opens persisted report",200,"GET",savedPath,null,qa.token);
+  check("report matches queue execution",saved.execution?.reviewId === job.execution.reviewId && saved.digest?.length === 64);
+  check("read does not rerun model",llmPrompts.length === callsBefore);
+  await status("viewer cannot decide",403,"PATCH",savedPath,{index:0,decision:"useful"},qa.token);
+  await status("legacy or expired report",404,"GET",project+"/reviews/missing",null,dev.token);
   const before = (await api("GET", project, null, admin)).body.reviews.length;
   const now = Date.now();
   const results = await Promise.all(
@@ -555,6 +563,8 @@ try {
   );
   const after = (await api("GET", project, null, admin)).body.reviews.length;
   console.log("REVIEWS", before, after);
+  const decisionPath = project + "/reviews/" + (await api("GET",project,null,admin)).body.reviews[0].id;
+  await status("reviewer decides on finding",204,"PATCH",decisionPath,{index:0,decision:"useful"},dev.token);
   check("four reviews recorded", after === before + 4);
   check("personal token delivered to local Git", personal > 0);
   await status(
@@ -568,6 +578,7 @@ try {
   await status("existing session loses review", 403, "POST", "/api/review", { diff: mr, env }, dev.token);
   await status("remove observer", 200, "DELETE", members + "/" + qa.userId, null, lead.token);
   await status("removed user loses read", 403, "GET", project, null, qa.token);
+  await status("removed user loses report",403,"GET",savedPath,null,qa.token);
   const bad = "http://127.0.0.1:" + denied.address().port + "/v1";
   const badRes = await api(
     "POST",
@@ -603,6 +614,8 @@ try {
     await sleep(100);
   }
   const restored = await status("session after restart", 200, "GET", project, null, admin);
+  const reopened = await status("reopen report after restart",200,"GET",decisionPath,null,dev.token);
+  check("finding decision survives restart",reopened.findings?.[0]?.decision==="useful");
   check("history survives backup and restart", restored.reviews.length === after);
   check("job history survives backup and restart",(await api("GET",queuePath,null,dev.token)).body.jobs.some(j=>j.id===queued.job.id && j.status==="completed"));
   const restoredAudit = await status("restored audit readable", 200, "GET", "/api/audit-logs", null, admin);

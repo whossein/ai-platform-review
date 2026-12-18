@@ -1,3 +1,4 @@
+import type { Decision, SavedReport } from "./saved-report.js";
 import { readDocument } from "./postgres-store.js";
 /**
  * Persistent Project Store
@@ -37,7 +38,8 @@ import { calculateGrade, gradeUnavailableReason } from "./grading.js";
 
 // Old scores remain on disk for compatibility, but unknown coverage cannot
 // contribute to current averages or appear as an eligible history score.
-function reviewForDisplay(record: ProjectReviewRecord): ProjectReviewRecord {
+type StoredReview = ProjectReviewRecord & { report?: SavedReport };
+function reviewForDisplay({ report: _report, ...record }: StoredReview): ProjectReviewRecord {
   const reason = record.gradeUnavailableReason ?? gradeUnavailableReason(record.execution);
   if (!reason) return record;
   const { score: _score, ...rest } = record;
@@ -88,7 +90,7 @@ interface StorageData {
   projects: Record<string, Project>;
   identityIndex: Record<string, string>; // identityKey -> projectId
   mergeRequests: Record<string, ProjectMergeRequest[]>; // projectId -> MR list
-  reviews: Record<string, ProjectReviewRecord[]>; // projectId -> review list
+  reviews: Record<string, StoredReview[]>; // projectId -> review list
   developers?: Record<string, ProjectDeveloper>; // `${host}/${username}` -> developer
   /** 10 once MR grades use the 0-10 scale (older files used 0-100). */
   gradeScale?: number;
@@ -645,7 +647,26 @@ export class ProjectStore {
     });
   }
 
+  async getReport(projectId: string, reviewId: string) {
+    await this.storage.ready();
+    const row = this.data.reviews[projectId]?.find(r => r.id === reviewId && r.report);
+    if (!row?.report) return undefined;
+    return { ...reviewForDisplay(row), ...row.report };
+  }
+
+  async decide(projectId: string, reviewId: string, index: number, decision: Decision) {
+    return this.storage.update(async (draft, save) => {
+      const row = draft.reviews[projectId]?.find(r => r.id === reviewId && r.report);
+      const finding = row?.report?.findings[index];
+      if (!finding) return false;
+      finding.decision = decision;
+      save();
+      return true;
+    });
+  }
+
   async recordReview(params: {
+    report?: SavedReport;
     projectId: string;
     mergeRequestId?: string | undefined;
     reviewId?: string | undefined;
@@ -680,7 +701,8 @@ export class ProjectStore {
         ?? (!Array.isArray(params.result?.issues) ? "insufficient-coverage" : undefined);
       const suggestion = unavailableReason ? undefined : calculateGrade(issues);
 
-      const record: ProjectReviewRecord = {
+      const record: StoredReview = {
+        ...(params.report ? { report: params.report } : {}),
         id:
           params.reviewId || params.result?.execution?.reviewId ||
           `rev_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -698,7 +720,7 @@ export class ProjectStore {
         criticalCount,
         highCount,
         summaryMarkdown:
-          typeof params.result?.markdown === "string"
+          params.report ? params.report.findings.map(f => f.title).join("\n").slice(0, 500) : typeof params.result?.markdown === "string"
             ? params.result.markdown.substring(0, 500)
             : undefined,
       };
@@ -745,7 +767,7 @@ export class ProjectStore {
       }
 
       save();
-      return record;
+      return reviewForDisplay(record);
     });
   }
 

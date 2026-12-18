@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { savedReport } from "./apps/api/src/saved-report.js";
 import { persistAndAuditReview } from "./apps/api/src/review-audit.js";
 import { repositoryFiles } from "./apps/api/src/handlers/repository-files.js";
 import { ReviewQueue, QueueFullError, type ReviewJob } from "./apps/api/src/review-queue.js";
@@ -506,6 +508,26 @@ async function startServer() {
       const err = caught as HttpError;
       res.status(err.status || 500).json({ error: err.message || "Failed to fetch project" });
     }
+  });
+
+  const reportRoute = "/api/projects/:id/reviews/:reviewId";
+  app.get(reportRoute, requireAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = req.params.id as ProjectId;
+    const user = getUser(req);
+    if (!await security.canAccessProject(user, id, "project:view")) return res.sendStatus(403);
+    const report = await projectStore.getReport(id, req.params.reviewId);
+    if (!report) return res.sendStatus(404);
+    res.json({ ...report, canDecide: await security.canAccessProject(user, id, "project:review") });
+  });
+  app.patch(reportRoute, requireAuth, async (req, res) => {
+    const id = req.params.id as ProjectId;
+    if (!await security.canAccessProject(getUser(req), id, "project:review")) return res.sendStatus(403);
+    const { index, decision } = req.body ?? {};
+    if (!Number.isSafeInteger(index) || index < 0 || !["pending", "useful", "dismissed"].includes(decision)) {
+      return res.sendStatus(400);
+    }
+    res.sendStatus(await projectStore.decide(id, req.params.reviewId, index, decision) ? 204 : 404);
   });
 
   app.post("/api/projects", requireAuth, async (req, res) => {
@@ -1097,10 +1119,15 @@ async function startServer() {
       let associatedProject: Project | undefined = preProject;
       let associatedMr: ProjectMergeRequest | undefined = preMr;
       await persistAndAuditReview(result.execution, async () => {
+        const secrets = Object.entries({ ...process.env, ...reviewEnv })
+          .filter(([key, value]) => /KEY|TOKEN|PASSWORD|SECRET/i.test(key) && typeof value === "string")
+          .map(([, value]) => String(value));
+        const report = savedReport(result.reviewDigest ?? createHash("sha256").update(diffStr).digest("hex"), result.issues, secrets);
         if (diffStr.startsWith("http://") || diffStr.startsWith("https://")) {
           if (!associatedProject) throw new Error("Missing authorized project");
           await attachMergeRequestMeta(projectStore, security, associatedProject.id, associatedMr, reviewEnv);
           await projectStore.recordReview({
+            report,
             projectId: associatedProject.id,
             mergeRequestId: associatedMr?.id,
             model: reviewEnv?.AI_REVIEW_LLM_MODEL || reviewEnv?.AI_REVIEW_LLM_PROVIDER,
@@ -1110,6 +1137,7 @@ async function startServer() {
           });
         } else if (body?.projectId) {
           await projectStore.recordReview({
+            report,
             projectId: body.projectId,
             mergeRequestId: body.mergeRequestId,
             model: reviewEnv?.AI_REVIEW_LLM_MODEL || reviewEnv?.AI_REVIEW_LLM_PROVIDER,
