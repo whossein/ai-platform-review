@@ -751,7 +751,7 @@ try {
   try {
     if (!(await Promise.race([began.then(() => true), sleep(3000).then(() => false)])))
       throw Error("Slow provider not reached");
-    await status(
+    const busy = await status(
       "reject excess simultaneous review",
       429,
       "POST",
@@ -759,6 +759,11 @@ try {
       { diff: mr, env },
       lead.token,
     );
+    check("capacity response offers queue for registered MR", busy.queueEligible === true);
+    const handoff = { mrUrl:mr, idempotencyKey:"test-retry" };
+    const firstJob = await api("POST",queuePath,handoff,lead.token);
+    const nextJob = await api("POST",queuePath,handoff,lead.token);
+    check("retry creates only one job", firstJob.status === 202 && firstJob.body.job.id === nextJob.body.job.id);
   } finally {
     markStarted = undefined;
     release();

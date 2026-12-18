@@ -156,6 +156,19 @@ export class ReviewQueue {
     this.worker = worker;
     this.pump();
   }
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private persistenceFailures = 0;
+  private unsaved = new Set<string>();
+  /** Operational health without exposing file paths or job contents. */
+  health() { return { persistenceRetrying: this.persistenceFailures > 0 || this.unsaved.size > 0 }; }
+  private retryDispatch(): void {
+    this.persistenceFailures++;
+    if (this.closed || this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      this.pump();
+    }, Math.min(30000, 1000 * 2 ** Math.min(this.persistenceFailures - 1, 5)));
+  }
   private pumping = false;
   private wakeRequested = false;
   private pump(): void {
@@ -163,7 +176,7 @@ export class ReviewQueue {
     if (this.pumping) { this.wakeRequested = true; return; }
     this.pumping = true;
     void this.dispatch().catch(() => {
-      // Persistence failure stops dispatch. A subsequent enqueue or restart can retry.
+      this.retryDispatch();
     }).finally(() => {
       this.pumping = false;
       if (this.wakeRequested) { this.wakeRequested = false; this.pump(); }
@@ -178,18 +191,33 @@ export class ReviewQueue {
         next.startedAt = Date.now();
         return { ...next };
       });
+      this.persistenceFailures = 0;
       if (!job) return;
       this.running.add(job.id);
       const task = Promise.resolve().then(() => this.worker!(job)).then(
         execution => ({ status: execution?.status === "failed" ? "failed" as const : execution?.status === "cancelled" ? "cancelled" as const : "succeeded" as const, execution }),
         () => ({ status: "failed" as const, execution: undefined }),
       ).then(async ({ status, execution }) => {
-        await this.change(draft => {
-          const j = draft.find(j => j.id === job.id)!;
-          j.status = status;
-          if (execution) j.execution = execution;
-          j.finishedAt = Date.now();
-        });
+        // Keep the worker result in memory until it is durably recorded.
+        // Never invoke the worker again just because the disk write failed.
+        let failures = 0;
+        for (;;) {
+          try {
+            await this.change(draft => {
+              const j = draft.find(j => j.id === job.id)!;
+              j.status = status;
+              if (execution) j.execution = execution;
+              j.finishedAt = Date.now();
+            });
+            this.unsaved.delete(job.id);
+            break;
+          } catch {
+            this.unsaved.add(job.id);
+            failures++;
+            if (this.closed) throw new Error("Queue closed before result could be saved");
+            await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1000 * 2 ** Math.min(failures - 1, 5))));
+          }
+        }
       }).finally(() => {
         this.running.delete(job.id);
       });
@@ -204,6 +232,7 @@ export class ReviewQueue {
   }
   async close(): Promise<void> {
     this.closed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     while (this.pumping || this.tasks.size) {
       await Promise.allSettled([...this.tasks]);
       await new Promise<void>(r => setImmediate(r));
