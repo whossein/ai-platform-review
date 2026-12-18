@@ -1139,9 +1139,9 @@ export function ReviewView({
             >
               <input
                 type="file"
-                // @ts-ignore - webkitdirectory is non-standard but widely supported
-                webkitdirectory=""
-                directory=""
+                ref={(input) => {
+                  if (input) input.webkitdirectory = true;
+                }}
                 multiple
                 onChange={(e) => {
                   const files = Array.from(e.target.files || []);
