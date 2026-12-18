@@ -1,4 +1,5 @@
 import { SavedReport } from "./SavedReport.js";
+import { useLocale } from "./locale.js";
 import { executionLabel, ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ListTodo, RefreshCw, X } from "lucide-react";
@@ -26,7 +27,7 @@ const copy = {
 };
 
 export function ReviewQueueView() {
-  const [language, setLanguage] = useState<"en" | "fa">("en");
+  const { locale: language } = useLocale();
   const [jobs, setJobs] = useState<ReviewJob[]>([]);
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(true);
@@ -91,7 +92,7 @@ export function ReviewQueueView() {
     <section className="review-queue" dir={language === "fa" ? "rtl" : "ltr"}>
       <header className="rq-header">
         <div><div className="rq-icon"><ListTodo size={22} /></div><h1>{t.title}</h1><p>{t.description}</p></div>
-        <button className="rq-button" onClick={() => setLanguage(language === "en" ? "fa" : "en")}>{language === "en" ? "فارسی" : "English"}</button>
+
       </header>
       <form className="rq-panel" onSubmit={e => {
         e.preventDefault();

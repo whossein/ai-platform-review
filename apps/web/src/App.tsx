@@ -1,3 +1,4 @@
+import { LocaleSelect, useLocale } from "./locale.js";
 import { useEffect, useState } from "react";
 import { parseRoute, buildRoute, type ProjectSubTab } from "./route.js";
 import {
@@ -35,6 +36,8 @@ import { useAuth } from "./AuthContext.js";
 import { useAppConfig } from "./Settings.js";
 
 export function App(): React.JSX.Element {
+  const { locale } = useLocale();
+  const fa = locale === "fa";
   const { user, isLoading, isFirstRun, logout } = useAuth();
   const initialRoute = parseRoute(window.location.hash);
   const [activeTab, setActiveTab] = useState(initialRoute.tab);
@@ -72,7 +75,7 @@ export function App(): React.JSX.Element {
       <div className="auth-container">
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", color: "var(--muted)" }}>
           <Loader2 size={36} className="spin text-blue-400" />
-          <span style={{ fontSize: "0.9rem" }}>Loading system configuration...</span>
+          <span style={{ fontSize: "0.9rem" }}>{fa ? "در حال دریافت تنظیمات سیستم…" : "Loading system configuration..."}</span>
         </div>
       </div>
     );
@@ -90,6 +93,7 @@ export function App(): React.JSX.Element {
 
   const isAdmin = user.role === "ADMIN";
 
+  const labels: Record<string, string> = {"How It Works": "روش کار", "Code Review": "بررسی کد", "Review Queue": "صف بررسی", "Projects": "پروژه\u200cها", "Team Metrics": "آمار تیم", "Users & RBAC": "کاربران و دسترسی\u200cها", "Audit Logs": "گزارش رویدادها", "Profile & Git": "پروفایل و گیت", "Skills & Rules": "مهارت\u200cها و قوانین", "History": "تاریخچه", "Settings": "تنظیمات"};
   const tabs = [
     { id: "howitworks", label: "How It Works", icon: Activity },
     { id: "review", label: "Code Review", icon: Code },
@@ -121,7 +125,7 @@ export function App(): React.JSX.Element {
   };
 
   const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to sign out?")) {
+    if (window.confirm(fa ? "از حساب خارج می‌شوید؟" : "Are you sure you want to sign out?")) {
       await logout();
     }
   };
@@ -134,8 +138,9 @@ export function App(): React.JSX.Element {
           <img src="/icon-192.png" alt="" width={28} height={28} style={{ borderRadius: 6 }} />
           AI Review
         </h2>
+        <div className="mobile-locale"><LocaleSelect /></div>
         <button
-          className="icon-btn"
+          className="icon-btn" aria-label={fa ? "منو" : "Menu"} aria-expanded={isMobileMenuOpen}
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         >
           {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -189,12 +194,14 @@ export function App(): React.JSX.Element {
           </div>
         )}
 
+        <LocaleSelect />
         <nav className="sidebar-nav" style={{ flex: 1, overflowY: "auto" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
+                aria-current={activeTab === tab.id ? "page" : undefined}
                 className={`nav-item ${activeTab === tab.id ? "active" : ""}`}
                 onClick={() => {
                   if (tab.id === "projects") {
@@ -205,7 +212,7 @@ export function App(): React.JSX.Element {
                 }}
               >
                 <Icon size={20} />
-                <span>{tab.label}</span>
+                <span>{fa ? labels[tab.label] : tab.label}</span>
               </button>
             );
           })}
@@ -262,7 +269,7 @@ export function App(): React.JSX.Element {
           <button
             className="icon-btn"
             onClick={handleLogout}
-            title="Sign Out"
+            title={fa ? "خروج" : "Sign Out"} aria-label={fa ? "خروج" : "Sign Out"}
             style={{ color: "var(--muted)" }}
           >
             <LogOut size={17} />

@@ -1,4 +1,5 @@
 import { SavedReport } from "./SavedReport.js";
+import { useLocale } from "./locale.js";
 import { ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect } from "react";
@@ -106,6 +107,7 @@ function HistoryCard({
   record: HistoryRecord;
   onDelete: () => void;
 }) {
+  const { locale } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const date = new Date(record.timestamp);
 
@@ -130,7 +132,7 @@ function HistoryCard({
         }}
       >
         <div style={{ flex: 1, minWidth: "250px" }}>
-          <ReviewExecutionDetails execution={record.result?.execution} />
+          <ReviewExecutionDetails execution={record.result?.execution} language={locale} />
           <div
             style={{
               display: "flex",
@@ -291,8 +293,8 @@ function HistoryCard({
               marginBottom: "1rem",
             }}
           >
-            {record.projectId && record.result.execution && <SavedReport projectId={record.projectId} reviewId={record.result.execution.reviewId} />}
-            <h4 style={{ margin: 0 }}>Review Findings</h4>
+            {record.projectId && record.result.execution && <SavedReport language={locale} projectId={record.projectId} reviewId={record.result.execution.reviewId} />}
+            <h4 style={{ margin: 0 }}>{locale === "fa" ? "یافته‌ها" : "Review Findings"}</h4>
           </div>
 
           {record.result.issues.length === 0 ? (

@@ -1,3 +1,4 @@
+import { useLocale } from "./locale.js";
 import { estimateSpecialists, reconcileSelection, selectionCost } from "./specialistSelection.js";
 import { ReviewExecutionDetails } from "./ReviewExecution.js";
 import { CommentControls } from "./CommentControls.js";
@@ -307,9 +308,14 @@ export function ReviewView({
   const [publishing, setPublishing] = useState<boolean>(false);
   const [publishSuccess, setPublishSuccess] = useState<boolean>(false);
 
-  const [language, setLanguage] = useState<"en" | "fa">(
-    () => (storage.getItem("rv_language") as "en" | "fa") || "en",
-  );
+  const { locale } = useLocale();
+  const fa = locale === "fa";
+  const [commentLocale, setCommentLocale] = useState(storage.getItem("rv_language"));
+  const language = commentLocale === "fa" || commentLocale === "en" ? commentLocale : locale;
+  const setLanguage = (next: string) => {
+    storage.setItem("rv_language", next);
+    setCommentLocale(next);
+  };
   const draftKey = result ? "rv_comments:" + (result.draftId ?? "legacy-" + (loadedFromHistory ?? "current")) : "";
   const [saved, setSaved] = useState<{ key: string; drafts: Drafts }>({ key: "", drafts: {} });
   if (saved.key !== draftKey) {
@@ -370,9 +376,7 @@ export function ReviewView({
     storage.setItem("rv_reportMode", reportMode);
   }, [reportMode]);
 
-  useEffect(() => {
-    storage.setItem("rv_language", language);
-  }, [language]);
+
   useEffect(() => {
     if (!saved.key || !result?.draftId) return;
     try { storage.setItem(saved.key, JSON.stringify(saved.drafts)); }
@@ -732,13 +736,13 @@ export function ReviewView({
     >
       <header className="view-header" style={{ marginBottom: "1.5rem" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-          <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Code Review</h1>
+          <h1 style={{ margin: 0, fontSize: "1.5rem" }}>{fa ? "بررسی کد" : "Code Review"}</h1>
           <span className={`api-status ${apiUp ? "up" : "down"}`}>
             {apiUp == null
-              ? "checking API…"
+              ? (fa ? "در حال اتصال…" : "checking API…")
               : apiUp
-                ? "API online"
-                : "API offline"}
+                ? (fa ? "سرویس متصل است" : "API online")
+                : (fa ? "سرویس قطع است" : "API offline")}
           </span>
           {config.AI_REVIEW_LLM_PROVIDER === "mock" && (
             <span
@@ -756,7 +760,7 @@ export function ReviewView({
           )}
         </div>
         <p className="tagline" style={{ marginTop: "0.5rem" }}>
-          Start a review by providing a diff or a Merge Request URL.
+          {fa ? "تغییرات کد یا لینک درخواست ادغام رو وارد کن." : "Start a review by providing a diff or a Merge Request URL."}
         </p>
       </header>
 
@@ -789,7 +793,7 @@ export function ReviewView({
               <span className="radio-card-icon">
                 <FileCode size={16} />
               </span>
-              <span>Raw Diff</span>
+              <span>{fa ? "تغییرات کد" : "Raw Diff"}</span>
             </div>
           </label>
 
@@ -811,7 +815,7 @@ export function ReviewView({
               <span className="radio-card-icon">
                 <GitPullRequest size={16} />
               </span>
-              <span>Merge Request URL</span>
+              <span>{fa ? "لینک درخواست ادغام" : "Merge Request URL"}</span>
             </div>
           </label>
 
@@ -833,7 +837,7 @@ export function ReviewView({
               <span className="radio-card-icon">
                 <Archive size={16} />
               </span>
-              <span>ZIP File</span>
+              <span>{fa ? "فایل ZIP" : "ZIP File"}</span>
             </div>
           </label>
 
@@ -855,7 +859,7 @@ export function ReviewView({
               <span className="radio-card-icon">
                 <Folder size={16} />
               </span>
-              <span>Local Path</span>
+              <span>{fa ? "مسیر محلی" : "Local Path"}</span>
             </div>
           </label>
 
@@ -877,7 +881,7 @@ export function ReviewView({
               <span className="radio-card-icon">
                 <GitBranch size={16} />
               </span>
-              <span>Git Repository</span>
+              <span>{fa ? "مخزن گیت" : "Git Repository"}</span>
             </div>
           </label>
         </div>
@@ -1250,7 +1254,7 @@ export function ReviewView({
             style={{ flex: 1, maxWidth: "200px", margin: 0 }}
           >
             <label style={{ display: "block", marginBottom: "0.5rem" }}>
-              Comment Language
+              {fa ? "زبان نظرها" : "Comment Language"}
             </label>
             <select
               value={language}
@@ -1314,7 +1318,7 @@ export function ReviewView({
                   : undefined
               }
             >
-              {loading ? "Reviewing…" : rulesOnly ? "Run rules only" : "Start AI Code Review"}
+              {fa ? (loading ? "در حال بررسی…" : rulesOnly ? "فقط اجرای قوانین" : "شروع بررسی با هوش مصنوعی") : loading ? "Reviewing…" : rulesOnly ? "Run rules only" : "Start AI Code Review"}
             </button>
           </div>
         </div>
@@ -1931,7 +1935,7 @@ export function ReviewView({
             setError(null);
             window.location.hash = "#/review-queue";
           } catch (e) { setError(e instanceof Error ? e.message : "Could not queue review."); }
-        }}>Queue review using server settings</button>
+        }}>{fa ? "افزودن به صف با تنظیمات سرور" : "Queue review using server settings"}</button>
       </div>}
       {error ? (
         <div className="error" style={{ marginBottom: "1.5rem" }}>
@@ -1942,10 +1946,10 @@ export function ReviewView({
       {result ? (
         <section
           className="results"
-          dir={language === "fa" ? "rtl" : "ltr"}
-          style={{ textAlign: language === "fa" ? "right" : "left" }}
+          dir={fa ? "rtl" : "ltr"}
+          style={{ textAlign: fa ? "right" : "left" }}
         >
-          <ReviewExecutionDetails execution={result.execution} language={language} />
+          <ReviewExecutionDetails execution={result.execution} language={locale} />
           {loadedFromHistory !== null && (
             <div
               dir="ltr"
@@ -1977,7 +1981,7 @@ export function ReviewView({
                 fontSize: "0.88rem",
               }}
             >
-              <strong>Rules-only review</strong> — deterministic checks ran; no AI was
+              <strong>{fa ? "بررسی با قوانین" : "Rules-only review"}</strong> — deterministic checks ran; no AI was
               used and no tokens were spent. Turn off “Rules only” to add AI
               specialists.
             </div>
