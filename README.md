@@ -16,6 +16,8 @@
 
 Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups. [Setup and recovery](docs/team-pilot.md)
 
+The evaluation suite separates deterministic rule results by origin. A dedicated dataset covers 20 anonymized excerpts from public project PRs with provisional machine labels, separate from the synthetic and external examples.
+
 Choose Persian or English during setup or from navigation. The interface remembers your choice after reload. Comment language remains independently configurable.
 
 For offline backups use scripts/compose-recovery.sh with a stopped Compose volume. Restore into a new volume and pair it with the matching database dump in PostgreSQL mode. See docs/compose-recovery.md.
@@ -193,6 +195,8 @@ main.cjs             Electron main process
 ### اجرای آزمایشی برای تیم
 
 بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری. [راهنمای راه‌اندازی و بازیابی](docs/team-pilot.md)
+
+نتیجه‌ی تست قوانین برای هر منبع جداست. ۲۰ نمونه‌ی بی‌نام از تغییرات عمومی همین پروژه هم داریم. برچسب‌ها ماشینی و موقتی‌ان و از نمونه‌های ساختگی و پروژه‌های دیگه جدا هستن.
 
 زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.
 

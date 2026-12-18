@@ -24,7 +24,7 @@ export async function runRulesOnCase(c: BenchmarkCase): Promise<CandidateFinding
 export async function runRulesEvaluation(datasetPath: string = SYNTHETIC_V2_PATH) {
   const cases = loadDataset(datasetPath);
   console.log(`\nRule-engine evaluation (no LLM) — ${cases.length} cases from ${datasetPath}`);
-  console.log(`Origin: hand-written synthetic cases plus a few real open-source bug fixes (tag "real"); scores are only meaningful relative to each other.\n`);
+  console.log("Origins:", [...new Set(cases.map(c => c.origin))].join(", "));
 
   const reports: Array<{ c: BenchmarkCase; report: EvaluationReport }> = [];
   for (const c of cases) {
@@ -45,12 +45,15 @@ export async function runRulesEvaluation(datasetPath: string = SYNTHETIC_V2_PATH
   const detectable = reports.filter((r) => r.c.tags.includes(RULE_DETECTABLE_TAG));
   console.log("");
   console.log(formatAggregate("rule-detectable cases", aggregateCounts(detectable.map((r) => r.report))));
+  for (const origin of new Set(cases.map(c => c.origin))) {
+    console.log(formatAggregate(origin, aggregateCounts(reports.filter(r => r.c.origin === origin).map(r => r.report))));
+  }
   console.log(formatAggregate("ALL cases           ", aggregateCounts(reports.map((r) => r.report))));
   console.log(`(Rules are expected to miss semantic findings; full recall is not a goal for this mode.)\n`);
 }
 
 if (process.argv[1]?.endsWith("rules-cli.ts") || process.argv[1]?.endsWith("rules-cli.js")) {
-  runRulesEvaluation().catch((err) => {
+  runRulesEvaluation(process.argv[2]).catch((err) => {
     console.error(err);
     process.exit(1);
   });
