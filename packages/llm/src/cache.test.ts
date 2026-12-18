@@ -153,3 +153,77 @@ describe("CachingLLMClient key isolation and bounds", () => {
     expect(inner.calls).toBe(2);
   });
 });
+
+describe("validator-aware caching", () => {
+  const validator = {
+    version: "v1",
+    validate: (content: string) =>
+      content.startsWith("ok:")
+        ? { content: content.trim(), dropped: content.includes("dirty") ? ["item"] : [] }
+        : undefined,
+  };
+  const request = { ...REQUEST, outputValidator: validator };
+
+  function setup(responses: { content: string; finishReason?: "stop" | "length" }[]) {
+    let calls = 0;
+    const inner: LLMClient = {
+      async complete() {
+        const response = responses[Math.min(calls++, responses.length - 1)]!;
+        return {
+          ok: true,
+          value: {
+            model: "mock" as ModelId,
+            content: response.content,
+            usage: { promptTokens: 10, completionTokens: 5 },
+            finishReason: response.finishReason ?? "stop",
+          },
+        };
+      },
+    };
+    const cache = new InMemoryCache<LLMResponse>("llm_response");
+    return { client: new CachingLLMClient(inner, cache), cache, calls: () => calls };
+  }
+
+  it("returns invalid output unchanged and caches the next valid response", async () => {
+    const { client, calls } = setup([{ content: "bad" }, { content: "ok: good" }]);
+    const bad = await client.complete(request);
+    expect(bad.ok && bad.value.content).toBe("bad");
+    await client.complete(request);
+    const hit = await client.complete(request);
+    expect(calls()).toBe(2);
+    expect(hit.ok && hit.value.fromCache).toBe(true);
+  });
+
+  it("stores normalized content and skips partial or dropped output", async () => {
+    const { client, calls } = setup([
+      { content: "ok: partial", finishReason: "length" },
+      { content: "ok: dirty" },
+      { content: "ok: clean  " },
+    ]);
+    await client.complete(request);
+    await client.complete(request);
+    const original = await client.complete(request);
+    expect(original.ok && original.value.content).toBe("ok: clean  ");
+    const hit = await client.complete(request);
+    expect(hit.ok && hit.value.content).toBe("ok: clean");
+    expect(calls()).toBe(3);
+  });
+
+  it("isolates validator versions", async () => {
+    const { client, calls } = setup([{ content: "ok: good" }]);
+    await client.complete(request);
+    await client.complete({ ...request, outputValidator: { ...validator, version: "v2" } });
+    expect(calls()).toBe(2);
+  });
+
+  it("revalidates cached entries before serving them", async () => {
+    const { client, calls } = setup([{ content: "ok: good" }]);
+    await client.complete(request);
+    const changed = {
+      ...request,
+      outputValidator: { version: "v1", validate: (content: string) => content === "ok: good" ? undefined : validator.validate(content) },
+    };
+    await client.complete(changed);
+    expect(calls()).toBe(2);
+  });
+});

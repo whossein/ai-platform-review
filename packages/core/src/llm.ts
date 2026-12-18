@@ -49,7 +49,16 @@ export interface LLMMessage {
   readonly cacheable?: boolean;
 }
 
+export interface OutputValidator {
+  readonly version: string;
+  /** Canonical content, optionally with one safe diagnostic per rejected item. */
+  validate(content: string): { content: string; dropped?: readonly string[] } | undefined;
+}
+
 export interface LLMRequest {
+  readonly outputValidator?: OutputValidator;
+  /** One uncached schema correction. Never fan out or retry this request. */
+  readonly repair?: boolean;
   readonly model: ModelId;
   readonly messages: readonly LLMMessage[];
   readonly temperature?: number;

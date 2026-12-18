@@ -12,7 +12,7 @@
  */
 
 import {
-  plan,
+  selectSpecialists,
   DEFAULT_RULES,
   DefaultRuleEngine,
   ruleLanguageFromEnv,
@@ -22,6 +22,7 @@ import {
 } from "@ai-review/orchestrator";
 import { resolveDiffInput, parseDiffToFiles } from "@ai-review/git";
 import type { AgentRegistry } from "@ai-review/core";
+import { serverRequiredAgents } from "./review-config.js";
 import { buildEffectiveEnv } from "./client-env.js";
 
 export interface EstimateRequest {
@@ -31,10 +32,17 @@ export interface EstimateRequest {
   readonly disabledAgents?: readonly string[];
   /** Whether the project has saved guidelines; the Contributing reviewer needs them. */
   readonly hasProjectInstructions?: boolean;
+  readonly selectionMode?: "auto" | "manual" | "rules-only" | undefined;
+  readonly selectedSpecialists?: readonly string[] | undefined;
+  readonly customInstructions?: string | undefined;
 }
 
 export interface EstimateResponse {
   agents: readonly string[];
+  selectionMode: "auto" | "manual" | "rules-only";
+  specialists: Array<ReturnType<typeof selectSpecialists>["specialists"][number] & { estimatedCostUsd: number }>;
+  inputTokensPerAgent: number;
+  outputTokensPerAgent: number;
   skipped: readonly string[];
   totalAgents: number;
   estimatedTokens: number;
@@ -46,6 +54,7 @@ export interface EstimateResponse {
   /** Model each selected agent is routed to (multi-provider setups only). */
   agentRouting?: Array<{
     agent: string;
+    agentId: string;
     model: string;
     provider: string;
     tier: string;
@@ -89,26 +98,18 @@ export async function estimateHandler(
 
   // Get available agents from the registry
   const agentsList = agentRegistry.list();
-  const rawPlan = plan({
+  const reviewPlan = selectSpecialists({
     diff: rawDiff,
     agents: agentsList,
-    ...(hasProjectInstructions !== undefined ? { hasProjectInstructions } : {}),
+    hasProjectInstructions: Boolean(hasProjectInstructions || request.customInstructions?.trim()),
+    disabledAgents,
+    requiredAgents: serverRequiredAgents(),
+    selectionMode: request.selectionMode,
+    selectedSpecialists: request.selectedSpecialists,
   });
-  // Same rule as the review: switched-off specialists never run, except the security reviewer.
-  const off = new Set(disabledAgents.filter((id) => id !== "agent.security-reviewer"));
-  const reviewPlan = {
-    ...rawPlan,
-    selected: rawPlan.selected.filter((a) => !off.has(a.id as string)),
-    skipped: [
-      ...rawPlan.skipped,
-      ...rawPlan.selected
-        .filter((a) => off.has(a.id as string))
-        .map((agent) => ({ agent, reason: "switched off for this project" })),
-    ],
-  };
 
-  const selectedAgents = reviewPlan.selected.map((s: any) => s.name);
-  const skippedAgents = reviewPlan.skipped.map((s: any) => s.agent.name);
+  const selectedAgents = reviewPlan.selected.map(s => s.name);
+  const skippedAgents = reviewPlan.skipped.map(s => s.agent.name);
   const agentCount = reviewPlan.selected.length;
 
   // Estimate input tokens (diff characters / 4 + system/agent prompt overhead)
@@ -168,6 +169,8 @@ export async function estimateHandler(
     if (!isNaN(parsed)) outputCostPer1M = parsed;
   }
 
+  const costs = new Map<string, number>();
+  const selectedIds = new Set(reviewPlan.selected.map(agent => agent.id));
   let estimatedCostUsd = 0;
   let agentRouting: EstimateResponse["agentRouting"];
 
@@ -177,7 +180,7 @@ export async function estimateHandler(
     "@ai-review/llm"
   );
   const providers = providersFromEnv(mergedEnv);
-  if (providers.length >= 2 && agentCount > 0) {
+  if (providers.length >= 2 && reviewPlan.mode !== "rules-only") {
     const router = new CheapestFirstRouter(providers, {
       defaultProvider: providers[0]?.id,
     });
@@ -190,7 +193,7 @@ export async function estimateHandler(
     let inputRateSum = 0;
     let outputRateSum = 0;
     let routed = true;
-    for (const agent of reviewPlan.selected) {
+    for (const agent of agentsList) {
       const res = await router.select({
         requiredCapabilities: [],
         budget,
@@ -200,28 +203,32 @@ export async function estimateHandler(
           : {}),
       });
       if (!res.ok) {
+        if (!selectedIds.has(agent.id)) continue;
         routed = false;
         break;
       }
       const m = res.value;
+      const cost = (inputTokensPerAgent * m.inputCostPer1M + outputTokensPerAgent * m.outputCostPer1M) / 1e6;
+      costs.set(agent.id, cost);
+      if (!selectedIds.has(agent.id)) continue;
       routing.push({
         agent: agent.name,
+        agentId: agent.id as string,
         model: m.id,
         provider: m.provider,
         tier: m.tier,
       });
       inputRateSum += m.inputCostPer1M;
       outputRateSum += m.outputCostPer1M;
-      estimatedCostUsd +=
-        (inputTokensPerAgent / 1000000) * m.inputCostPer1M +
-        (outputTokensPerAgent / 1000000) * m.outputCostPer1M;
+      estimatedCostUsd += cost;
     }
-    if (routed) {
+    if (routed && agentCount > 0) {
       // Equal token counts per agent, so the token-weighted average is the mean.
       inputCostPer1M = inputRateSum / agentCount;
       outputCostPer1M = outputRateSum / agentCount;
       agentRouting = routing;
-    } else {
+    } else if (!routed) {
+      costs.clear();
       estimatedCostUsd = 0;
     }
   }
@@ -232,8 +239,16 @@ export async function estimateHandler(
     estimatedCostUsd = inputCost + outputCost;
   }
 
+  const fallbackCost = providerValue === "mock" || providerValue === "ollama" ? 0
+    : (inputTokensPerAgent * inputCostPer1M + outputTokensPerAgent * outputCostPer1M) / 1e6;
   return {
     agents: selectedAgents,
+    inputTokensPerAgent,
+    outputTokensPerAgent,
+    selectionMode: reviewPlan.mode,
+    specialists: reviewPlan.specialists.map(s => ({
+      ...s, estimatedCostUsd: s.disabled || reviewPlan.mode === "rules-only" ? 0 : costs.get(s.id) ?? fallbackCost,
+    })),
     skipped: skippedAgents,
     totalAgents: agentCount,
     estimatedTokens: totalInputTokens + totalOutputTokens,

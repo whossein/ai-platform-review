@@ -1115,20 +1115,20 @@ export function ProjectsView({
                               padding: "0.2rem 0.5rem",
                               borderRadius: "4px",
                               background:
-                                (rev.score ?? 100) >= 80
+                                rev.score != null && rev.score >= 80
                                   ? "rgba(63, 185, 80, 0.2)"
-                                  : (rev.score ?? 100) >= 60
+                                  : rev.score != null && rev.score >= 60
                                     ? "rgba(210, 153, 34, 0.2)"
-                                    : "rgba(248, 81, 73, 0.2)",
+                                    : rev.score == null ? "var(--panel)" : "rgba(248, 81, 73, 0.2)",
                               color:
-                                (rev.score ?? 100) >= 80
+                                rev.score != null && rev.score >= 80
                                   ? "var(--low)"
-                                  : (rev.score ?? 100) >= 60
+                                  : rev.score != null && rev.score >= 60
                                     ? "var(--medium)"
-                                    : "var(--critical)",
+                                    : rev.score == null ? "var(--muted)" : "var(--critical)",
                             }}
                           >
-                            Score: {rev.score ?? 100}/100
+                            {rev.score == null ? `Score unavailable · ${rev.gradeUnavailableReason ?? "coverage unknown"}` : `Score: ${rev.score}/100`}
                           </span>
                           <span style={{ fontSize: "0.85rem", color: "var(--text)", fontWeight: 600 }}>
                             {rev.model}

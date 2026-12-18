@@ -16,6 +16,8 @@
 
 Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups. [Setup and recovery](docs/team-pilot.md)
 
+Review results and queued jobs show execution status, limitations and specialist coverage. Older reviews without execution details show coverage as unknown.
+
 ### What it does
 
 Paste a diff or an MR/PR link. The platform runs free deterministic checks first, then sends the change only to the specialist AI reviewers that match the files you touched. A critic merges duplicate findings, a judge keeps the confident ones, and you get a report you can publish back to the merge request as inline comments.
@@ -27,6 +29,8 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 - ⚡ **33 default code checks and 2 optional MR checks.** Enable the two metadata checks with `AI_REVIEW_GOVERNANCE_RULES=1`. The default checks run before AI on added lines, including hardcoded secrets, SQL injection, wildcard CORS, disabled TLS checks, `eval`, `child_process.exec` with a built-up command, prompt-injection attempts, plus language rules for Python, Java, C#, PHP, Go, Kotlin, Swift, shell and Dockerfiles. Tick **Rules only (no AI)** for an instant, free review. Rule messages follow the comment language (English or Persian).
 - 🎯 **Smart routing:** a planner reads the changed files and wakes only the relevant specialists.
 - 🛡️ **Hardened prompts:** the diff is treated as data, never as instructions. Docs changed in the MR (`AGENTS.md`, `.cursorrules`…) are reviewed, not obeyed, and injection attempts are reported as critical findings.
+- **Specialist selection** — Use automatic planning, choose specialists manually after estimation, or run Rules only without AI calls. Estimates and reviews use stable IDs. Older clients can send unique names or an empty list for Rules only. Required specialists are locked and included in AI estimates even if previously disabled. Project settings cannot disable Security. Manual selection can omit it unless the server requires it.
+- **Validated AI output** — Only valid responses enter the cache. A mix of valid and invalid findings produces a partial review with the rejected count and reasons. The optional correction request can incur extra tokens.
 - 🧹 **One defect, one finding:** the critic merges reports of the same problem from different specialists. Optionally (`AI_REVIEW_LLM_DEDUP=1`) one cheap AI call also merges same-line findings that are worded differently.
 - 🧠 **Index-aware context:** each project keeps a per-branch structural index (exports, imports, dependants), so reviewers see which untouched files a change can break.
 
@@ -43,7 +47,7 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 - 🧩 **Per-project review settings (Skills & Rules tab):** managers switch specialists and rules on or off and give each specialist extra instructions. The Security reviewer and security rules can't be switched off for a whole project. Rejecting a rule finding can silence that rule.
 - 🔐 **Users and roles:** first-run admin setup, system roles (`ADMIN`, `MEMBER`) and project roles (`OWNER`, `MANAGER`, `REVIEWER`, `VIEWER`), rate-limited login and an append-only audit log.
 - 🔑 **Encrypted Git tokens:** personal GitLab/GitHub tokens are stored with AES-256-GCM and never returned by the API.
-- 📊 **MR grades and developers:** reviewers grade each MR 0-10 (the system suggests a grade), see per-developer averages, and can estimate how likely an MR was AI-written.
+- 📊 **MR grades and developers:** reviewers grade each MR 0-10 (the system suggests a grade only after a complete AI review with specialist coverage), see per-developer averages, and can estimate how likely an MR was AI-written.
 
 **Cost control**
 - 🔌 **Any LLM provider:** Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, Azure OpenAI, Avalai, Ollama (local), or any OpenAI-compatible gateway. With no key configured it falls back to an offline mock.
@@ -103,6 +107,8 @@ For a single-user installation only, setting `AI_REVIEW_LOCAL_ROOT` to one repos
 | `AI_REVIEW_LLM_API_KEY` / `_BASE_URL` / `_MODEL` | Provider-agnostic fallbacks | none |
 | `AI_REVIEW_COMMENT_LANGUAGE` | Default language of review comments (`fa`, `en`, …); can also be chosen per review in the UI | `fa` |
 | `AI_REVIEW_TOKEN_BUDGET` / `_DOLLAR_BUDGET` / `_EXECUTION_BUDGET_MS` | Per-review limits | `2000000` / `25` / `600000` |
+| `AI_REVIEW_REQUIRED_AGENTS` | Comma-separated specialist IDs enforced by the server for AI reviews, e.g. `agent.security-reviewer` | empty |
+| `AI_REVIEW_OUTPUT_REPAIR` | Set `1` to allow one uncached retry for unusable structured output within the review budget | off |
 | `AI_REVIEW_LLM_CACHE` | Set `0` to disable the AI response cache | on |
 | `AI_REVIEW_CACHE_WARMUP` | Set `0` to skip the prompt-cache warm-up call | on |
 | `AI_REVIEW_LLM_MAX_CONCURRENCY` | Parallel requests per provider | `4` |
@@ -115,6 +121,8 @@ For a single-user installation only, setting `AI_REVIEW_LOCAL_ROOT` to one repos
 
 ### Operating a team pilot
 
+- Previous suggested grades remain labeled as historical when a later review cannot produce a suggestion. Manual grades stay unchanged.
+- پیشنهادهای قبلی وقتی ریویوی جدید نمره‌ای نده، به‌عنوان پیشنهاد قبلی نمایش داده می‌شن. نمره‌ای که خودت دادی عوض نمی‌شه.
 - The web app shows write actions according to server permissions. Browser settings, drafts and history are scoped by account. Old unscoped entries stay on the device and are not automatically imported. Re-enter settings after upgrading. Use separate browser profiles on shared machines.
 - `AI_REVIEW_MAX_ACTIVE_REVIEWS` defaults to 8 per process. Excess reviews receive HTTP 429 with a five-second retry hint. Admins can read aggregate counters at `GET /api/admin/review-metrics`. They reset on restart.
 - Each routed review attempt reserves input and output costs before sending, including fallbacks. The default completion limit is 4,096 tokens, reduced for remaining budget. The preview uses client price quotes. Execution uses server rates or provider defaults and can differ from the preview. Estimates depend on model rates, tokenization and reported usage. Set billing limits with the provider for a guaranteed spending ceiling.
@@ -171,6 +179,9 @@ main.cjs             Electron main process
 
 ## 🇮🇷 فارسی
 
+وضعیت اجرا، دلیل محدودیت‌ها و پوشش متخصص‌ها را در نتیجه و صف بررسی ببینید. برای بررسی‌های قدیمی که این اطلاعات را ندارند، پوشش نامعلوم نمایش داده می‌شود.
+
+
 ### اجرای آزمایشی برای تیم
 
 بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری. [راهنمای راه‌اندازی و بازیابی](docs/team-pilot.md)
@@ -186,6 +197,8 @@ main.cjs             Electron main process
 - ⚡ **۳۳ قانون پیش‌فرض** قبل از هوش مصنوعی اجرا می‌شن. برای دو بررسی اضافه روی اسم برنچ و عنوان MR، گزینه‌ی `AI_REVIEW_GOVERNANCE_RULES=1` رو فعال کن. قانون‌های پیش‌فرض فقط خط‌های جدید رو می‌بینن؛ مثلاً کلید API لو رفته، SQL Injection، ‏`eval`، یا کامنتی که بخواد هوش مصنوعی رو گول بزنه. اگه فقط همینا رو می‌خوای، تیک **Rules only (no AI)** رو بزن: فوریه و هیچ هزینه‌ای نداره. پیام این قانون‌ها هم مثل کامنت‌ها فارسی یا انگلیسیه.
 - 🎯 فقط ریویوکننده‌هایی که لازمن صدا زده می‌شن، پس هم سریع‌تره هم ارزون‌تر.
 - 🛡️ اگه کسی توی کد یا مستندات MR بخواد به هوش مصنوعی دستور بده، اون دستور اجرا نمی‌شه و به‌عنوان یه مشکل جدی گزارش می‌شه.
+- می‌تونی انتخاب متخصص‌ها رو خودکار بذاری یا بعد از تخمین هزینه خودت انتخابشون کنی. «فقط قوانین» هیچ تماسی با مدل نمی‌گیره. انتخاب‌ها با شناسه ذخیره می‌شن. اسم‌های قدیمی اگه یکتا باشن هنوز کار می‌کنن. مدیر سرور می‌تونه شناسه‌های اجباری رو با کاما توی `AI_REVIEW_REQUIRED_AGENTS` بذاره. این متخصص‌ها توی تخمین هزینه قفل می‌شن. متخصص امنیت رو توی تنظیمات پروژه نمی‌شه خاموش کرد، ولی توی انتخاب دستی فقط وقتی اجباریه که مدیر سرور مشخصش کرده باشه.
+- فقط جواب معتبر توی کش می‌مونه. اگه بعضی یافته‌ها خراب باشن، بقیه رو نگه می‌داریم و تعداد و دلیل حذف رو نشون می‌دیم. این ریویو ناقصه. برای جواب کاملاً خراب، با `AI_REVIEW_OUTPUT_REPAIR=1` می‌تونی یک تلاش اضافه بدون کش و در حد بودجه فعال کنی. این گزینه پیش‌فرض خاموشه و ممکنه توکن بیشتری مصرف کنه.
 - 🧹 اگه چندتا ریویوکننده یه مشکل رو گزارش کنن، یه بار نشونت می‌ده. اگه `AI_REVIEW_LLM_DEDUP=1` رو بذاری، یه درخواست ارزون به هوش مصنوعی هم یافته‌هایی رو که توی یه خط هستن ولی جور دیگه نوشته شدن یکی می‌کنه.
 - 🧠 ساختار پروژه‌ت رو می‌شناسه (کدوم فایل کدوم رو import کرده)، پس می‌فهمه تغییرت ممکنه کدوم فایل‌های دیگه رو خراب کنه.
 
@@ -202,7 +215,7 @@ main.cjs             Electron main process
 - 🧩 توی تب **Skills & Rules** مدیر پروژه می‌تونه ریویوکننده‌ها و قانون‌ها رو برای پروژه‌ش روشن و خاموش کنه و به هر ریویوکننده دستور اضافه بده. ریویوکننده‌ی امنیت و قانون‌های امنیتی برای کل پروژه خاموش نمی‌شن.
 - 🔐 کاربر و نقش داره: بار اول یه حساب مدیر می‌سازی، بعد برای هر نفر و هر پروژه سطح دسترسی تعیین می‌کنی.
 - 🔑 توکن‌های گیت‌لب و گیت‌هابت رمزنگاری‌شده ذخیره می‌شن و هیچ‌وقت از API بیرون نمی‌آن.
-- 📊 می‌تونی به هر MR از ۰ تا ۱۰ نمره بدی (خود سیستم هم یه نمره پیشنهاد می‌ده)، میانگین هر توسعه‌دهنده رو ببینی و حتی تخمین بزنی MR با هوش مصنوعی نوشته شده یا نه.
+- 📊 می‌تونی به هر MR از ۰ تا ۱۰ نمره بدی (سیستم فقط بعد از ریویوی کامل هوش مصنوعی با پوشش متخصص‌ها نمره پیشنهاد می‌ده)، میانگین هر توسعه‌دهنده رو ببینی و حتی تخمین بزنی MR با هوش مصنوعی نوشته شده یا نه.
 
 **هزینه**
 - 🔌 با هر سرویسی کار می‌کنه: Gemini، OpenAI، Anthropic، OpenRouter، DeepSeek، Azure، آوال‌ای (Avalai)، Ollama روی سیستم خودت، یا هر Gateway سازگار با OpenAI.

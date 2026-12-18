@@ -178,3 +178,20 @@ describe("executor critic stage with AI_REVIEW_LLM_DEDUP", () => {
     expect(ctx.reservableGuard.status().exceeded).toEqual([]);
   });
 });
+
+describe("dedup output validation", () => {
+  it("rejects invalid references and overlapping merges before applying any merge", async () => {
+    const findings = critique([mk("a", "agent.p1", 5), mk("b", "agent.p2", 5), mk("c", "agent.p3", 5)]);
+    for (const content of [
+      '{"groups":[{"group":1,"same":[[1,2],[2,3]]}]}',
+      '{"groups":[{"group":1,"same":[[1,9]]}]}',
+      '{"groups":[{"group":1,"same":[[1,2]],"extra":true}]}',
+    ]) {
+      const calls: Omit<LLMRequest, "model">[] = [];
+      const result = await llmDedup(findings, llmReturning(content, calls));
+      expect(result.issues).toEqual(findings);
+      expect(calls[0]?.outputValidator?.validate(content)).toBeUndefined();
+      expect(calls[0]?.outputValidator?.validate('{"groups":[]}')).toBeDefined();
+    }
+  });
+});

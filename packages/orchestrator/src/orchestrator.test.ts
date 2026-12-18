@@ -1,3 +1,5 @@
+import { DefaultRuleEngine } from "@ai-review/config";
+import { MarkdownReporter } from "@ai-review/reporting";
 /**
  * End-to-end review test (composition root).
  *
@@ -6,7 +8,7 @@
  * This is the "does the whole thing actually run?" guardrail.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { LLMClient, ModelId } from "@ai-review/core";
 import {
   ReviewOrchestrator,
@@ -108,6 +110,10 @@ describe("runReview (end-to-end)", () => {
   it("finds security, code, and react issues in a diff and renders reports", async () => {
     const result = await runReview({ diff: DIFF });
 
+    expect(result.execution.reviewId).toBeTruthy();
+    expect(result.execution.mode).toBe("ai");
+    expect(result.execution.status).toBe("completed");
+    expect(result.execution.specialists.some((s) => s.status === "completed" && s.attempts > 0)).toBe(true);
     expect(result.total).toBeGreaterThan(0);
     expect(result.accepted).toBeGreaterThan(0);
 
@@ -165,6 +171,8 @@ describe("runReview (end-to-end)", () => {
       ],
     });
 
+    expect(result.execution.status).toBe("partial");
+    expect(result.execution.specialists.some((s) => s.status === "failed")).toBe(true);
     expect(result.errors.length).toBeGreaterThan(0);
     expect(result.accepted).toBeGreaterThan(0);
     expect(result.markdown).toContain("agent(s) failed");
@@ -185,6 +193,9 @@ describe("runReview (end-to-end)", () => {
         e.message.includes("Budget reservation denied"),
       ),
     ).toBe(true);
+    expect(result.execution.status).toBe("partial");
+    expect(result.execution.reasons).toContain("budget-exhausted");
+    expect(result.execution.specialists.some((s) => s.status === "skipped" && s.attempts === 0)).toBe(true);
     expect(result.total).toBeGreaterThan(0);
     expect(result.accepted).toBeGreaterThan(0);
   });
@@ -214,6 +225,7 @@ describe("runReview (end-to-end)", () => {
               issues: [
                 {
                   title: "Transient test issue",
+                  reason: "Missing check", suggestion: "Add a check", category: "security",
                   description: "Found after retry",
                   severity: "high",
                   confidence: 0.9,
@@ -222,6 +234,7 @@ describe("runReview (end-to-end)", () => {
                 },
               ],
               confidence: 0.9,
+              summary: "Found after retry",
             }),
             model: "mock.model" as ModelId,
             finishReason: "stop",
@@ -239,6 +252,7 @@ describe("runReview (end-to-end)", () => {
       maxRetries: 3,
     });
 
+    expect(result.execution.specialists.find((s) => s.status === "completed")?.attempts).toBe(3);
     expect(callCount).toBeGreaterThan(1);
     expect(result.accepted).toBeGreaterThan(0);
     expect(result.errors.length).toBe(0);
@@ -268,6 +282,7 @@ describe("runReview (end-to-end)", () => {
       maxRetries: 2,
     });
 
+    expect(result.execution.specialists.find((s) => s.status === "failed")?.attempts).toBe(3);
     expect(callCount).toBe(3); // initial + 2 retries
     expect(result.markdown).not.toContain("(no report generated)");
     expect(result.markdown.length).toBeGreaterThan(0);
@@ -589,6 +604,8 @@ describe("project review config (disabled agents and agent instructions)", () =>
       selectedSpecialists: [agentName("agent.react-reviewer")],
       disabledAgents: ["agent.react-reviewer"],
     });
+    expect(result.execution.status).toBe("completed");
+    expect(result.execution.specialists.every((s) => s.status === "excluded" && s.attempts === 0)).toBe(true);
     expect(rec.requests).toHaveLength(0);
     expect(result.errors).toHaveLength(0);
     expect(result.markdown).not.toContain("(no report generated)");
@@ -655,4 +672,130 @@ describe("project review config (disabled agents and agent instructions)", () =>
     });
     expect(rec.requests.map(rec.focusOf)).toContain(agentName("agent.contributing-reviewer"));
   });
+});
+
+describe("review coverage", () => {
+  const clean = { diff: "+++ b/a.ts\n@@ -0,0 +1 @@\n+export const x = 1;", selectedSpecialists: [] };
+  it("distinguishes independent clean reviews and carries coverage through both reports", async () => {
+    const [one, two] = await Promise.all([runReview(clean), runReview(clean)]);
+    expect(one.total).toBe(0);
+    expect(one.execution).toMatchObject({ mode: "rules-only", status: "completed", finalized: true });
+    expect(one.execution.reviewId).not.toBe(two.execution.reviewId);
+    expect(one.metrics.reviewId).toBe(one.execution.reviewId);
+    expect(JSON.parse(one.json).execution).toEqual(one.execution);
+    expect(one.markdown).toContain(one.execution.reviewId);
+    expect(one.execution.specialists).toHaveLength(SPECIALISTS.length);
+  });
+
+  it("reports failed rules with no valid check even when fallback renders", async () => {
+    const spy = vi.spyOn(DefaultRuleEngine.prototype, "run").mockRejectedValueOnce(new Error("rules"));
+    try {
+      const result = await runReview(clean);
+      expect(result.execution).toMatchObject({ status: "failed", finalized: true, workflowStatus: "failed" });
+      expect(result.execution.reasons).toContain("rules-failed");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("keeps an explicit failure when the workflow cannot start", async () => {
+    const spy = vi.spyOn(DagWorkflowEngine.prototype, "run").mockRejectedValueOnce(new Error("workflow"));
+    try {
+      const result = await runReview(clean);
+      expect(result.execution.status).toBe("failed");
+      expect(result.execution.reasons).toContain("workflow-error");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("does not count skipped stages as successful checks", async () => {
+    const spy = vi.spyOn(Date, "now");
+    let now = 100;
+    spy.mockImplementation(() => ++now);
+    try {
+      const result = await runReview({ diff: DIFF, budget: { tokenBudget: 10000, dollarBudget: 1, executionBudgetMs: 0 } });
+      expect(result.execution.status).toBe("failed");
+      expect(result.execution.reasons).toContain("budget-exhausted");
+      expect(result.execution.stages.every(s => s.status === "skipped")).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("retains issues when final rendering fails", async () => {
+    const spy = vi.spyOn(MarkdownReporter.prototype, "render").mockRejectedValueOnce(new Error("renderer"));
+    try {
+      const result = await runReview({ diff: DIFF, selectedSpecialists: [] });
+      expect(result.execution).toMatchObject({ finalized: false, status: "partial" });
+      expect(JSON.parse(result.json).issues.length).toBeGreaterThan(0);
+    } finally { spy.mockRestore(); }
+  });
+});
+
+describe("structured specialist responses through the real cache", () => {
+  const options = { diff: DIFF, selectedSpecialists: ["Security Reviewer"] };
+  const valid = { issues: [], confidence: 0.9, summary: "Clean" };
+  const repair = { AI_REVIEW_OUTPUT_REPAIR: "1" };
+  function scripted(...contents: string[]) {
+    const calls: Parameters<LLMClient["complete"]>[0][] = [];
+    const llm = new CachingLLMClient({
+      async complete(req) {
+        const content = contents[calls.length] ?? "{}";
+        calls.push(req);
+        return { ok: true, value: { content, model: "test" as ModelId, finishReason: "stop",
+          usage: { promptTokens: 200, completionTokens: 10 } } };
+      },
+    }, new InMemoryCache("llm_response"));
+    return { calls, llm };
+  }
+
+  it.each(["{}", "null", "bad json"])("rejects %s and bills the invalid response without caching", async raw => {
+    const { llm, calls } = scripted(raw, JSON.stringify(valid));
+    const first = await runReview({ ...options, llm });
+    expect(first.execution.status).toBe("partial");
+    expect(first.execution.reasons).toContain("invalid-output");
+    expect(first.metrics.totalPromptTokens).toBe(200);
+    expect(first.metrics.totalCompletionTokens).toBe(10);
+    expect(first.metrics.totalCostUsd).toBeGreaterThan(0);
+    expect(first.errors).toHaveLength(1);
+    const second = await runReview({ ...options, llm });
+    expect(second.execution.status).toBe("completed");
+    expect((await runReview({ ...options, llm })).metrics.totalPromptTokens).toBe(0);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps good findings but marks partial coverage and skips repair and cache", async () => {
+    const item = { title: "Test finding", description: "d", reason: "r", suggestion: "s",
+      category: "security", severity: "high", file: "src/UserList.tsx", line: 2, confidence: 0.85 };
+    const { llm, calls } = scripted(JSON.stringify({ ...valid, issues: [item,
+      { ...item, confidence: 2 }, { ...item, line: 0 }, { ...item, severity: "unknown" }] }), JSON.stringify(valid));
+    const first = await runReview({ ...options, llm, env: repair });
+    expect(first.issues.some(i => i.title === item.title)).toBe(true);
+    expect(first.execution.status).toBe("partial");
+    expect(first.execution.reasons).toContain("invalid-findings");
+    const discarded = first.execution.specialists.find(s => s.dropped)?.dropped;
+    expect(discarded).toHaveLength(3);
+    expect(discarded?.join(" ")).toMatch(/confidence.*line.*severity/);
+    expect(first.markdown).toContain("discarded 3");
+    expect(calls).toHaveLength(1);
+    await runReview({ ...options, llm });
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([true, false])("permits one uncached correction and counts both responses, success=%s", async success => {
+    const { llm, calls } = scripted("broken", success ? JSON.stringify(valid) : "{}");
+    const result = await runReview({ ...options, llm, env: repair, maxRetries: 4 });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ repair: true, model: "test" });
+    expect(result.metrics.totalPromptTokens).toBe(400);
+    expect(result.metrics.totalCompletionTokens).toBe(20);
+    expect(result.execution.status).toBe(success ? "completed" : "partial");
+    expect(llm.misses).toBe(1);
+  });
+});
+
+it("never calls AI in rules-only mode, even with required agents and AI dedup enabled", async () => {
+  const complete = vi.fn<LLMClient["complete"]>();
+  const result = await runReview({
+    diff: DIFF, selectionMode: "rules-only", requiredAgents: ["agent.security-reviewer"],
+    env: { AI_REVIEW_LLM_DEDUP: "1" }, llm: { complete },
+  });
+  expect(result.execution.selectionMode).toBe("rules-only");
+  expect(result.execution.specialists.every(s => s.status === "excluded")).toBe(true);
+  expect(complete).not.toHaveBeenCalled();
 });

@@ -78,7 +78,7 @@ async function handleEstimateRoute(
     const body = JSON.parse((await readBody(req)) || "{}");
     const registry = createAgentRegistry(body.env ?? {});
     const result = await estimateHandler(
-      { diff: body.diff, env: body.env },
+      { diff: body.diff, env: body.env, selectionMode: body.selectionMode, selectedSpecialists: body.selectedSpecialists, disabledAgents: body.disabledAgents, customInstructions: body.customInstructions },
       registry
     );
     send(res, 200, result);
@@ -99,7 +99,7 @@ async function handleReviewRoute(
     const registry = createAgentRegistry(body.env ?? {});
     const memoryStore = new PersistentMemoryStore("./.data/memory");
     const result = await reviewHandler(
-      { diff: body.diff, threshold: body.threshold, env: body.env },
+      { diff: body.diff, threshold: body.threshold, env: body.env, selectedSpecialists: body.selectedSpecialists, selectionMode: body.selectionMode, customInstructions: body.customInstructions, disabledAgents: body.disabledAgents },
       registry,
       extraProviders,
       memoryStore

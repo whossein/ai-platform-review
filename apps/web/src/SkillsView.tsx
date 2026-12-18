@@ -34,6 +34,11 @@ const fieldStyle: React.CSSProperties = {
 
 const mutedText: React.CSSProperties = { color: "var(--muted)", fontSize: "0.82rem", lineHeight: 1.5 };
 
+function editableDisabledAgents(project: Project, catalog: ReviewCatalog): Set<string> {
+  const editable = new Set(catalog.agents.filter(agent => !agent.locked).map(agent => agent.id));
+  return new Set((project.disabledAgents ?? []).filter(id => editable.has(id)));
+}
+
 /** Project-wide switched-off rules that exist in the catalog (file-scoped ones are managed elsewhere). */
 function projectWideOff(project: Project, catalog: ReviewCatalog): Set<string> {
   const known = new Set(catalog.rules.map((r) => r.id));
@@ -106,10 +111,10 @@ function AgentCard({
         <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--text)", flex: "1 1 220px" }}>{agent.name}</h3>
         {agent.locked && (
           <span
-            title="Security checks always run"
+            title="This specialist cannot be disabled in project settings"
             style={{ ...mutedText, display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
           >
-            <Lock size={13} /> Always on
+            <Lock size={13} /> Locked
           </span>
         )}
         <Switch
@@ -267,7 +272,7 @@ export function SkillsView(): React.JSX.Element {
         if (cancelled) return;
         setProject(details.project);
         setRole(details.userRole);
-        setAgentsOff(new Set(details.project.disabledAgents ?? []));
+        setAgentsOff(editableDisabledAgents(details.project, catalog));
         setInstructions({ ...(details.project.agentInstructions ?? {}) });
         setRulesOff(projectWideOff(details.project, catalog));
       })
@@ -286,8 +291,8 @@ export function SkillsView(): React.JSX.Element {
 
   const savedInstructions = project?.agentInstructions ?? {};
   const agentsDirty =
-    project !== null &&
-    (!sameSet(agentsOff, new Set(project.disabledAgents ?? [])) ||
+    project !== null && catalog !== null &&
+    (!sameSet(agentsOff, editableDisabledAgents(project, catalog)) ||
       (catalog?.agents ?? []).some(
         (a) => (instructions[a.id] ?? "").trim() !== (savedInstructions[a.id] ?? ""),
       ));
@@ -328,7 +333,7 @@ export function SkillsView(): React.JSX.Element {
       );
       setProject(updated);
       if (section === "agents") {
-        setAgentsOff(new Set(updated.disabledAgents ?? []));
+        setAgentsOff(editableDisabledAgents(updated, catalog));
         setInstructions({ ...(updated.agentInstructions ?? {}) });
       } else {
         setRulesOff(projectWideOff(updated, catalog));

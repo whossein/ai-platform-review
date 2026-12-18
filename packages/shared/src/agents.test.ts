@@ -143,13 +143,13 @@ describe("specialist prompt trust boundary", () => {
 });
 
 describe("specialist response parsing", () => {
-  it("falls back to overall confidence, clamps, and drops unanchored findings", async () => {
+  it("falls back only for missing confidence and drops invalid findings", async () => {
     const spec = SPECIALISTS.find((s) => s.id === "agent.code-reviewer")!;
     const content = JSON.stringify({
       confidence: 0.75,
       summary: "s",
       issues: [
-        { title: "no conf", file: "a.ts", line: 1 },
+        { description: "d", severity: "medium", reason: "r", suggestion: "s", category: "code", title: "no conf", file: "a.ts", line: 1 },
         { title: "too high", file: "a.ts", line: 2, confidence: 85 },
         { title: "no file", line: 3, confidence: 0.9 },
       ],
@@ -170,8 +170,8 @@ describe("specialist response parsing", () => {
     if (!res.ok) return;
     expect(res.value.issues.map((i) => [i.title, i.confidence])).toEqual([
       ["no conf", 0.75],
-      ["too high", 1],
     ]);
+    expect(res.value.dropped).toHaveLength(2);
   });
 });
 
@@ -250,5 +250,28 @@ describe("skill insights", () => {
     const diffCalls = calls.filter((c) => c.skillId === "skill.diff.analyze" || c.skillId.includes("contributing"));
     expect(diffCalls.length).toBeGreaterThan(0);
     for (const c of diffCalls) expect(c.args["diff"]).toBe("+++ b/a.ts\n+a");
+  });
+});
+
+describe("specialist output validator", () => {
+  const finding = {
+    title: "Failure", description: "Details", severity: "high", confidence: 0.8,
+    reason: "Failure path", suggestion: "Fix", file: "a.ts", line: 1, category: "code",
+  };
+  it("accepts fenced JSON and preserves valid findings", async () => {
+    const { specialistOutputValidator } = await import("./agents.js");
+    const content = JSON.stringify({ issues: [finding], confidence: 0.8, summary: "Review" });
+    expect(JSON.parse(specialistOutputValidator.validate("\x60\x60\x60json\n" + content + "\n\x60\x60\x60")!.content).issues).toEqual([finding]);
+  });
+  it("rejects invalid envelopes and entirely invalid findings", async () => {
+    const { specialistOutputValidator } = await import("./agents.js");
+    expect(specialistOutputValidator.validate("bad json")).toBeUndefined();
+    expect(specialistOutputValidator.validate('{"issues":null}')).toBeUndefined();
+    expect(specialistOutputValidator.validate(JSON.stringify({
+      issues: [{ ...finding, confidence: 2 }], confidence: 0.8, summary: "Review",
+    }))).toBeUndefined();
+    expect(specialistOutputValidator.validate(JSON.stringify({
+      issues: [], confidence: -1, summary: "Review",
+    }))).toBeUndefined();
   });
 });

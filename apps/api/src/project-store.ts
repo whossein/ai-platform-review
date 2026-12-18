@@ -33,7 +33,16 @@ import {
   extractRepositoryIdentity,
   extractMergeRequestNumber,
 } from "@ai-review/git";
-import { suggestGrade } from "./grading.js";
+import { calculateGrade, gradeUnavailableReason } from "./grading.js";
+
+// Old scores remain on disk for compatibility, but unknown coverage cannot
+// contribute to current averages or appear as an eligible history score.
+function reviewForDisplay(record: ProjectReviewRecord): ProjectReviewRecord {
+  const reason = record.gradeUnavailableReason ?? gradeUnavailableReason(record.execution);
+  if (!reason) return record;
+  const { score: _score, ...rest } = record;
+  return { ...rest, gradeUnavailableReason: reason };
+}
 import { trimSlashes } from "@ai-review/shared";
 
 export interface FeedbackRecord {
@@ -170,7 +179,7 @@ export class ProjectStore {
 
     const result: ProjectWithStats[] = projects.map((p) => {
       const mrs = this.data.mergeRequests[p.id] || [];
-      const revs = this.data.reviews[p.id] || [];
+      const revs = (this.data.reviews[p.id] || []).map(reviewForDisplay);
 
       let latestReview: ProjectReviewRecord | undefined = undefined;
       let totalScore = 0;
@@ -226,7 +235,7 @@ export class ProjectStore {
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
     );
-    const reviews = [...(this.data.reviews[id] || [])].sort(
+    const reviews = (this.data.reviews[id] || []).map(reviewForDisplay).sort(
       (a, b) => b.timestamp - a.timestamp,
     );
 
@@ -667,31 +676,23 @@ export class ProjectStore {
         else if (issue.severity === "high") highCount++;
       }
 
-      // Calculate score 0-100: starts at 100, deducted by severity
-      let score = params.score;
-      if (score === undefined) {
-        let deductions = 0;
-        for (const i of issues) {
-          if (!i.accepted) continue;
-          if (i.severity === "critical") deductions += 25;
-          else if (i.severity === "high") deductions += 15;
-          else if (i.severity === "medium") deductions += 6;
-          else if (i.severity === "low") deductions += 2;
-        }
-        score = Math.max(10, Math.min(100, 100 - deductions));
-      }
+      const unavailableReason = gradeUnavailableReason(params.result?.execution)
+        ?? (!Array.isArray(params.result?.issues) ? "insufficient-coverage" : undefined);
+      const suggestion = unavailableReason ? undefined : calculateGrade(issues);
 
       const record: ProjectReviewRecord = {
         id:
-          params.reviewId ||
+          params.reviewId || params.result?.execution?.reviewId ||
           `rev_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         projectId: project.id,
+        ...(params.result?.execution ? { execution: params.result.execution } : {}),
         mergeRequestId: params.mergeRequestId || undefined,
         timestamp: Date.now(),
         inputMode: params.inputMode || "pr",
         target: params.target,
         model: params.model || "Unknown",
-        score,
+        ...(suggestion ? { score: suggestion.projectScore } : {}),
+        ...(unavailableReason ? { gradeUnavailableReason: unavailableReason } : {}),
         issuesCount: issues.length,
         acceptedCount,
         criticalCount,
@@ -723,16 +724,22 @@ export class ProjectStore {
         const idx = mrs.findIndex((m) => m.id === params.mergeRequestId);
         const targetMr = mrs[idx];
         if (targetMr) {
-          const suggestion = suggestGrade(issues);
           mrs[idx] = {
             ...targetMr,
             updatedAt: now,
-            suggestedGrade: {
-              score: suggestion.score,
-              reason: suggestion.reason,
+            latestReviewGrade: {
               reviewId: record.id,
               computedAt: now,
+              ...(unavailableReason ? { unavailableReason } : {}),
             },
+            ...(suggestion ? {
+              suggestedGrade: {
+                score: suggestion.score,
+                reason: suggestion.reason,
+                reviewId: record.id,
+                computedAt: now,
+              },
+            } : {}),
           };
         }
       }

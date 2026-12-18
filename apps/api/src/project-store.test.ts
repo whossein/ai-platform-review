@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { recordReviewHandler } from "./handlers/projects.js";
 import { ProjectStore } from "./project-store.js";
 
 describe("ProjectStore & Registry", () => {
@@ -17,6 +18,33 @@ describe("ProjectStore & Registry", () => {
     try {
       await fs.rm(tmpDir, { recursive: true, force: true });
     } catch {}
+  });
+
+  it("keeps imported claims and old scores out of both project averages", async () => {
+    const { project, mergeRequest } = await store.findOrCreateFromUrl(
+      "https://gitlab.company.com/team/legacy/-/merge_requests/7",
+    );
+    const { record } = await recordReviewHandler(store, project.id, {
+      mergeRequestId: mergeRequest!.id, score: 100,
+      result: { issues: [], execution: { reviewId: "client", mode: "ai", status: "completed",
+        finalized: true, workflowStatus: "completed", stages: [], reasons: [],
+        specialists: [{ agentId: "security", status: "completed", attempts: 1 }] } },
+    });
+    expect(record.gradeUnavailableReason).toBe("coverage-unknown");
+    expect(record.score).toBeUndefined();
+    expect((await store.getProject(project.id))?.mergeRequests[0]?.suggestedGrade).toBeUndefined();
+    const file = path.join(tmpDir, "projects.json");
+    const data = JSON.parse(await fs.readFile(file, "utf8"));
+    const old = data.reviews[project.id][0];
+    delete old.gradeUnavailableReason;
+    old.score = 100;
+    await fs.writeFile(file, JSON.stringify(data));
+    const reloaded = new ProjectStore(tmpDir);
+    const details = (await reloaded.getProject(project.id))!;
+    expect(details.stats.averageScore).toBeUndefined();
+    expect(details.reviews[0]?.gradeUnavailableReason).toBe("coverage-unknown");
+    expect(details.reviews[0]?.score).toBeUndefined();
+    expect((await reloaded.listProjects())[0]?.averageScore).toBeUndefined();
   });
 
   it("manually creates a Project with normalized gitHost, repositoryPath, namespace", async () => {
@@ -113,12 +141,16 @@ describe("ProjectStore & Registry", () => {
       "https://gitlab.company.com/frontend/storefront-pwa/-/merge_requests/123";
     const { project, mergeRequest } = await store.findOrCreateFromUrl(mrUrl);
 
+    const execution = { reviewId: "review-coverage", status: "partial", mode: "ai",
+      stages: [], specialists: [], workflowStatus: "degraded", finalized: true,
+      reasons: ["budget-exhausted"] } as const;
     const review = await store.recordReview({
       projectId: project.id,
       mergeRequestId: mergeRequest?.id,
       target: mrUrl,
       model: "gemini-2.0-flash",
       result: {
+        execution,
         accepted: 2,
         total: 2,
         issues: [
@@ -128,13 +160,79 @@ describe("ProjectStore & Registry", () => {
       },
     });
 
+    expect(review.id).toBe(execution.reviewId);
+    expect(review.execution).toEqual(execution);
     expect(review.projectId).toBe(project.id);
     expect(review.mergeRequestId).toBe(mergeRequest?.id);
 
     const details = await store.getProject(project.id);
     expect(details?.reviews).toHaveLength(1);
     expect(details?.stats.reviewCount).toBe(1);
-    expect(details?.stats.averageScore).toBeDefined();
+    expect(review.score).toBeUndefined();
+    expect(review.gradeUnavailableReason).toBeDefined();
+    expect(details?.stats.averageScore).toBeUndefined();
+  });
+
+  it("keeps grade history and manual grades when later reviews lack coverage", async () => {
+    const { project, mergeRequest } = await store.findOrCreateFromUrl(
+      "https://gitlab.company.com/team/app/-/merge_requests/6",
+    );
+    const mr = mergeRequest!;
+    const execution = {
+      reviewId: "eligible", status: "completed", mode: "ai", finalized: true,
+      workflowStatus: "completed", reasons: [], stages: [],
+      specialists: [{ agentId: "security", status: "completed", attempts: 1 }],
+    };
+    const record = (value: unknown) => store.recordReview({
+      projectId: project.id, mergeRequestId: mr.id, target: mr.url,
+      result: { execution: value, issues: [] },
+    });
+    const eligible = await record(execution);
+    expect(eligible.score).toBe(100);
+    expect((await store.getProject(project.id))?.mergeRequests[0]?.suggestedGrade?.score).toBe(10);
+    await store.gradeMergeRequest(project.id, mr.id, {
+      score: 7, gradedById: "u1", gradedByName: "Sara",
+      gradedAt: new Date().toISOString() as any,
+    });
+    const partial = await record({ ...execution, reviewId: "partial", status: "partial" });
+    expect(partial.score).toBeUndefined();
+    expect(partial.gradeUnavailableReason).toBe("partial");
+    const details = (await store.getProject(project.id))!;
+    expect(details.reviews).toHaveLength(2);
+    expect(details.stats.averageScore).toBe(eligible.score);
+    expect(details.mergeRequests[0]?.suggestedGrade?.reviewId).toBe("eligible");
+    expect(details.mergeRequests[0]?.grade?.score).toBe(7);
+    expect(details.mergeRequests[0]?.latestReviewGrade?.reviewId).toBe("partial");
+    expect(details.mergeRequests[0]?.latestReviewGrade?.unavailableReason).toBe("partial");
+  });
+
+  it("withholds scores for reviews without sufficient execution coverage", async () => {
+    const project = await store.createProject({ repositoryUrl: "https://gitlab.company.com/team/app" });
+    const execution = {
+      reviewId: "base", status: "completed", mode: "ai", finalized: true,
+      workflowStatus: "completed", reasons: [], stages: [],
+      specialists: [{ agentId: "security", status: "completed", attempts: 1 }],
+    };
+    const cases = [
+      [undefined, "coverage-unknown"],
+      [{ ...execution, mode: "rules-only" }, "rules-only"],
+      [{ ...execution, status: "partial" }, "partial"],
+      [{ ...execution, status: "failed" }, "failed"],
+      [{ ...execution, status: "cancelled" }, "cancelled"],
+      [{ ...execution, specialists: [] }, "insufficient-coverage"],
+      [{ ...execution, finalized: false }, "insufficient-coverage"],
+      [{ ...execution, workflowStatus: "degraded" }, "insufficient-coverage"],
+      [{ ...execution, specialists: [...execution.specialists, { agentId: "quality", status: "skipped", attempts: 0 }] }, "insufficient-coverage"],
+    ] as const;
+    for (const [value, reason] of cases) {
+      const review = await store.recordReview({
+        projectId: project.id, target: "test", score: 100,
+        result: { execution: value, issues: [] },
+      });
+      expect(review.score).toBeUndefined();
+      expect(review.gradeUnavailableReason).toBe(reason);
+    }
+    expect((await store.getProject(project.id))?.stats.averageScore).toBeUndefined();
   });
 
   it("creates and updates custom instructions and description for a project", async () => {
@@ -179,7 +277,11 @@ describe("ProjectStore & Registry", () => {
       projectId: project.id,
       mergeRequestId: mr.id,
       target: mr.url,
-      result: { issues: [{ severity: "high", accepted: true }] },
+      result: { execution: {
+        reviewId: "complete", status: "completed", mode: "ai", finalized: true,
+        workflowStatus: "completed", reasons: [], stages: [],
+        specialists: [{ agentId: "security", status: "completed", attempts: 1 }],
+      }, issues: [{ severity: "high", accepted: true }] },
     });
     await store.setMergeRequestMeta(project.id, mr.id, {
       title: "Add login",

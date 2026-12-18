@@ -6,6 +6,8 @@
  */
 
 import type {
+  ReviewExecution,
+  SpecialistSelectionMode,
   SafeUser,
   SafeSession,
   UserRole,
@@ -40,6 +42,7 @@ export interface ReviewIssue {
 }
 
 export interface ReviewResponse {
+  readonly execution?: ReviewExecution;
   readonly draftId?: string;
   readonly reviewDigest?: string;
   readonly markdown: string;
@@ -62,7 +65,23 @@ export interface ReviewResponse {
   readonly projectRole?: string | undefined;
 }
 
+export type SelectionMode = SpecialistSelectionMode;
+
+export interface SpecialistSelection {
+  readonly estimatedCostUsd?: number;
+  readonly id: string;
+  readonly name: string;
+  readonly selected: boolean;
+  readonly disabled: boolean;
+  readonly required: boolean;
+}
+
 export interface EstimateResponse {
+  readonly selectionMode?: SelectionMode;
+  readonly inputTokensPerAgent?: number;
+  readonly outputTokensPerAgent?: number;
+  readonly specialists?: readonly SpecialistSelection[];
+  readonly agentRouting?: readonly { readonly agentId: string; readonly [key: string]: unknown }[];
   readonly agents: readonly string[];
   readonly skipped: readonly string[];
   readonly totalAgents: number;
@@ -153,6 +172,7 @@ export async function requestReview(
   mergeRequestId?: string,
   customInstructions?: string,
   projectName?: string,
+  selectionMode?: SelectionMode,
 ): Promise<ReviewResponse> {
   const reqInit: RequestInit = {
     method: "POST",
@@ -161,6 +181,7 @@ export async function requestReview(
       diff,
       ...(threshold !== undefined ? { threshold } : {}),
       ...(env ? { env } : {}),
+      ...(selectionMode ? { selectionMode } : {}),
       ...(selectedSpecialists ? { selectedSpecialists } : {}),
       ...(projectId ? { projectId } : {}),
       ...(mergeRequestId ? { mergeRequestId } : {}),
@@ -474,6 +495,7 @@ export interface ProjectMergeRequest {
   readonly author?: MergeRequestAuthor | undefined;
   readonly grade?: MergeRequestGrade | undefined;
   readonly suggestedGrade?: MergeRequestSuggestedGrade | undefined;
+  readonly latestReviewGrade?: { readonly reviewId: string; readonly computedAt: string; readonly unavailableReason?: string | undefined } | undefined;
   readonly aiUsage?: MergeRequestAiUsage | undefined;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -488,6 +510,7 @@ export interface ProjectReviewRecord {
   readonly target: string;
   readonly model: string;
   readonly score?: number | undefined;
+  readonly gradeUnavailableReason?: string | undefined;
   readonly issuesCount: number;
   readonly acceptedCount: number;
   readonly criticalCount: number;

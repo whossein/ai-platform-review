@@ -1,3 +1,5 @@
+import { estimateSpecialists, reconcileSelection, selectionCost } from "./specialistSelection.js";
+import { ReviewExecutionDetails } from "./ReviewExecution.js";
 import { CommentControls } from "./CommentControls.js";
 import { batch, locked, patchDraft, prepare, settle, type Drafts } from "./comment-drafts.js";
 import { directoryDiff, zipDiff, filesToDiff } from "./review-input.js";
@@ -132,6 +134,7 @@ export function ReviewView({
       const saved = getHistory(storage).find(
         (r) => r.inputMode === "pr" && r.target.trim() === wanted,
       );
+      setGradedMr(null);
       setResult(saved ? saved.result : null);
       setLoadedFromHistory(saved ? saved.timestamp : null);
       setCodeSnippets({});
@@ -265,16 +268,29 @@ export function ReviewView({
       /* storage unavailable */
     }
   }, [rulesOnly]);
+  const [manualSelection, setManualSelection] = useState<boolean>(() => {
+    try {
+      const mode = storage.getItem("rv_selectionMode");
+      return mode ? mode === "manual" : Boolean(estimate && storage.getItem("rv_selectedAgents"));
+    } catch { return false; }
+  });
+  useEffect(() => {
+    try { storage.setItem("rv_selectionMode", manualSelection ? "manual" : "auto"); } catch { /* storage unavailable */ }
+  }, [manualSelection]);
   const [selectedAgents, setSelectedAgents] = useState<Set<string>>(() => {
     const a = storage.getItem("rv_selectedAgents");
     if (a) {
       try {
-        return new Set(JSON.parse(a));
+        const values: unknown = JSON.parse(a);
+        if (Array.isArray(values) && values.every(value => typeof value === "string")) {
+          const saved = new Set<string>(values);
+          return estimate ? reconcileSelection(estimate, manualSelection ? saved : undefined, estimate) : saved;
+        }
       } catch (err) {
         return new Set();
       }
     }
-    return new Set();
+    return estimate ? reconcileSelection(estimate, undefined, null) : new Set();
   });
   const [loading, setLoading] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
@@ -459,6 +475,8 @@ export function ReviewView({
     abortControllerRef.current?.abort();
     setEstimate(null);
     setSelectedAgents(new Set());
+    setManualSelection(false);
+    setGradedMr(null);
     setResult(null);
     estimateKeyRef.current = undefined;
   }, [inputIdentity]);
@@ -468,10 +486,8 @@ export function ReviewView({
     ? parseFloat(config.BUDGET_LIMIT)
     : null;
   const currentTotalAgents = rulesOnly ? 0 : selectedAgents.size;
-  const currentEstimatedCost =
-    estimate && estimate.totalAgents > 0
-      ? (estimate.estimatedCostUsd / estimate.totalAgents) * currentTotalAgents
-      : 0;
+  const currentEstimatedCost = estimate && !rulesOnly ? selectionCost(estimate, selectedAgents) : 0;
+  const emptyManual = !rulesOnly && manualSelection && !!estimate && selectedAgents.size === 0;
   const isOverBudget =
     budgetLimit !== null && currentEstimatedCost > budgetLimit;
 
@@ -516,7 +532,7 @@ export function ReviewView({
     const prevSelected = selectedAgents;
     setEstimating(true);
     setError(null);
-    setEstimate(null);
+    setGradedMr(null);
     setResult(null);
 
     try {
@@ -544,16 +560,9 @@ export function ReviewView({
       const res = await requestEstimate(diffToEstimate, envOverrides, projectId);
       if (currentInputRef.current !== inputIdentity) return;
       estimateKeyRef.current = inputKey;
-      // Keep the user's manual unticks across a re-estimate: only specialists
-      // that were already listed and are now unticked stay off.
-      const known = new Set(prevEstimate?.agents ?? []);
-      const untickedByUser = new Set(
-        [...known].filter((a) => !prevSelected.has(a)),
-      );
+      // Preserve manual choices by ID and reapply the latest project policy.
       setEstimate(res);
-      setSelectedAgents(
-        new Set(res.agents.filter((a) => !untickedByUser.has(a))),
-      );
+      setSelectedAgents(reconcileSelection(res, manualSelection ? prevSelected : undefined, prevEstimate));
     } catch (e) {
       if (currentInputRef.current === inputIdentity) setError(e instanceof Error ? e.message : "estimation failed");
     } finally {
@@ -567,6 +576,7 @@ export function ReviewView({
     abortControllerRef.current = controller;
     setLoading(true);
     setError(null);
+    setGradedMr(null);
     setResult(null);
 
     let diffToReview = diff;
@@ -609,14 +619,16 @@ export function ReviewView({
         diffToReview,
         threshold,
         envOverrides,
-        rulesOnly ? [] : estimate && estimateKeyRef.current === inputKey ? Array.from(selectedAgents) : undefined,
+        rulesOnly ? [] : manualSelection && estimate && estimateKeyRef.current === inputKey ? Array.from(selectedAgents) : undefined,
         controller.signal,
         autoProjectId,
         autoMergeRequestId,
         inputMode === "pr" ? associatedProject?.customInstructions : undefined,
         inputMode === "pr" ? associatedProject?.name : undefined,
+        rulesOnly ? "rules-only" : manualSelection && estimate && estimateKeyRef.current === inputKey ? "manual" : "auto",
       );
       if (controller.signal.aborted || currentInputRef.current !== inputIdentity) return;
+      setGradedMr(null);
       setResult(res);
       if (res.project) setAssociatedProject(res.project);
       if (res.mergeRequest) setAssociatedMr(res.mergeRequest);
@@ -1284,7 +1296,7 @@ export function ReviewView({
 
             <button
               onClick={() => void onReview()}
-              disabled={publishing || loading || estimating || isOverBudget || !isInputValid}
+              disabled={publishing || loading || estimating || isOverBudget || !isInputValid || emptyManual}
               style={{
                 minWidth: "150px",
                 opacity: isOverBudget ? 0.5 : 1,
@@ -1296,7 +1308,7 @@ export function ReviewView({
                   : undefined
               }
             >
-              {loading ? "Reviewing…" : "Start AI Code Review"}
+              {loading ? "Reviewing…" : rulesOnly ? "Run rules only" : "Start AI Code Review"}
             </button>
           </div>
         </div>
@@ -1626,16 +1638,16 @@ export function ReviewView({
               AI Review Estimation
             </h3>
             {(() => {
-              const inputTokensPerAgent =
+              const inputTokensPerAgent = estimate.inputTokensPerAgent ?? (
                 estimate.totalAgents > 0 && estimate.estimatedInputTokens
                   ? estimate.estimatedInputTokens / estimate.totalAgents
                   : estimate.totalAgents > 0
                     ? estimate.estimatedTokens / estimate.totalAgents
-                    : 0;
-              const outputTokensPerAgent =
+                    : 0);
+              const outputTokensPerAgent = estimate.outputTokensPerAgent ?? (
                 estimate.totalAgents > 0 && estimate.estimatedOutputTokens
                   ? estimate.estimatedOutputTokens / estimate.totalAgents
-                  : 1000;
+                  : 1000);
 
               const currentInputTokens = Math.round(
                 inputTokensPerAgent * currentTotalAgents,
@@ -1643,9 +1655,7 @@ export function ReviewView({
               const currentOutputTokens = Math.round(
                 outputTokensPerAgent * currentTotalAgents,
               );
-              const allAgents = Array.from(
-                new Set([...estimate.agents, ...estimate.skipped]),
-              ).sort();
+              const allAgents = estimateSpecialists(estimate);
 
               const inputRate =
                 estimate.inputCostPer1M !== undefined
@@ -1844,7 +1854,12 @@ export function ReviewView({
                         fontWeight: 600,
                       }}
                     >
-                      Select Specialists for Review:
+                      {manualSelection ? "Manual selection" : "Automatic selection"}
+                      {emptyManual && <p role="alert">Select at least one specialist or choose Rules only.</p>}
+                      {manualSelection && <button type="button" disabled={rulesOnly} onClick={() => {
+                        setManualSelection(false);
+                        setSelectedAgents(reconcileSelection(estimate, undefined, null));
+                      }} style={{ marginInlineStart: "0.75rem" }}>Use automatic selection</button>}
                     </div>
                     <div
                       style={{
@@ -1855,20 +1870,22 @@ export function ReviewView({
                       }}
                     >
                       {allAgents.map((a) => {
-                        const isChecked = selectedAgents.has(a);
+                        const isChecked = !rulesOnly && !a.disabled && (a.required || selectedAgents.has(a.id));
                         return (
                           <label
-                            key={a}
+                            key={a.id}
                             className={`agent-checkbox-pill ${isChecked ? "active" : ""}`}
                           >
                             <input
                               type="checkbox"
                               checked={isChecked}
+                              disabled={rulesOnly || a.disabled || a.required}
                               onChange={() => {
+                                setManualSelection(true);
                                 setSelectedAgents((prev) => {
                                   const next = new Set(prev);
-                                  if (next.has(a)) next.delete(a);
-                                  else next.add(a);
+                                  if (next.has(a.id)) next.delete(a.id);
+                                  else next.add(a.id);
                                   return next;
                                 });
                               }}
@@ -1883,7 +1900,7 @@ export function ReviewView({
                                 wordBreak: "break-all",
                               }}
                             >
-                              {a}
+                              {a.name}{a.required ? " (required)" : ""}{a.disabled ? " (disabled)" : ""}
                             </span>
                           </label>
                         );
@@ -1909,6 +1926,7 @@ export function ReviewView({
           dir={language === "fa" ? "rtl" : "ltr"}
           style={{ textAlign: language === "fa" ? "right" : "left" }}
         >
+          <ReviewExecutionDetails execution={result.execution} language={language} />
           {loadedFromHistory !== null && (
             <div
               dir="ltr"

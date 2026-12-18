@@ -35,3 +35,5 @@ export {
   type FileRuleContext,
 } from "@ai-review/config";
 export { resolveProviderPreset, PROVIDER_CATALOG } from "@ai-review/llm";
+
+export { selectSpecialists, PROJECT_LOCKED_AGENTS, type SelectionOptions } from "./selection.js";

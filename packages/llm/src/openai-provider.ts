@@ -265,6 +265,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     // Auto-retry if the model rejected `temperature` (e.g., o1/o3 reasoning models or custom provider restrictions)
     if (
       !res.ok &&
+      !request.repair &&
       res.status === 400 &&
       body.temperature !== undefined &&
       text.toLowerCase().includes("temperature")
@@ -291,6 +292,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     // are never retried here.
     while (
       !res.ok &&
+      !request.repair &&
       res.status === 400 &&
       body.response_format &&
       /response_format|json_schema/.test(text.toLowerCase())

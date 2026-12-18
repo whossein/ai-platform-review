@@ -41,6 +41,20 @@ describe("ReviewQueue", () => {
       expect(data).not.toContain("?token");
     } finally { await q.close(); await rm(dir, { recursive: true, force: true }); }
   });
+  it("persists execution metadata for partial reviews", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "queue-"));
+    const file = path.join(dir, "jobs.json");
+    const q = await ReviewQueue.open({ file });
+    const execution = { reviewId: "review-1", mode: "ai" as const, status: "partial" as const,
+      reasons: ["budget-exhausted"], specialists: [], stages: [], workflowStatus: "completed" as const, finalized: true };
+    try {
+      const job = await q.enqueue(input("partial"));
+      await q.start(async () => execution);
+      await until(async () => (await q.get(job.id))?.status === "succeeded");
+      expect((await q.get(job.id))?.execution).toEqual(execution);
+      expect(JSON.parse(await readFile(file, "utf8"))[0].execution).toEqual(execution);
+    } finally { await q.close(); await rm(dir, { recursive: true, force: true }); }
+  });
   it("recovers interrupted work and expires old history", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "queue-"));
     const file = path.join(dir, "jobs.json");

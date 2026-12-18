@@ -1,4 +1,6 @@
+import type { ReviewExecution } from "@ai-review/core";
 export interface ReviewJob {
+  execution?: ReviewExecution;
   id: string;
   status: string;
   mrUrl: string;

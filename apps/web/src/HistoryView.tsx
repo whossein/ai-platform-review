@@ -1,3 +1,4 @@
+import { ReviewExecutionDetails } from "./ReviewExecution.js";
 import { useAccountStorage } from "./AuthContext.js";
 import { useState, useEffect } from "react";
 import {
@@ -128,6 +129,7 @@ function HistoryCard({
         }}
       >
         <div style={{ flex: 1, minWidth: "250px" }}>
+          <ReviewExecutionDetails execution={record.result?.execution} />
           <div
             style={{
               display: "flex",
