@@ -10,6 +10,7 @@
  * unknown ids) leaves the input untouched.
  */
 
+import { parseStructuredJson } from "@ai-review/shared";
 import { Ajv } from "ajv";
 import type { AsyncResult, LLMClient, LLMResponse } from "@ai-review/core";
 import { untrustedBlock } from "@ai-review/core";
@@ -107,15 +108,7 @@ function parseMerges(
   content: string,
   groups: readonly number[][],
 ): { content: string; merges: number[][] } | undefined {
-  if (typeof content !== "string") return undefined;
-  const raw = content.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(raw);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fenced ? fenced[1]! : raw);
-  } catch {
-    return undefined;
-  }
+  const parsed = parseStructuredJson(content);
   if (!validateDedupSchema(parsed)) return undefined;
   const list = (parsed as { groups: { group: number; same: number[][] }[] }).groups;
   const seenGroups = new Set<number>();

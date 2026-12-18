@@ -11,6 +11,7 @@
  * runs a real review today.
  */
 
+import { parseStructuredJson } from "./structured-json.js";
 import { Ajv } from "ajv";
 import { instructionsForAgent } from "./instructions.js";
 import { untrustedBlock } from "@ai-review/core";
@@ -112,15 +113,7 @@ const validateFinding = ajv.compile(findingSchema);
 export const specialistOutputValidator = {
   version: "specialist-v1",
   validate(content: string): { content: string; dropped?: readonly string[] } | undefined {
-    if (typeof content !== "string") return undefined;
-    const trimmed = content.trim();
-    const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(trimmed);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(fenced ? fenced[1]! : trimmed);
-    } catch {
-      return undefined;
-    }
+    const parsed = parseStructuredJson(content);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
     const response = parsed as Record<string, unknown>;
     if (!Array.isArray(response.issues)) return undefined;

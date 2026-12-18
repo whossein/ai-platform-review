@@ -32,3 +32,4 @@ export {
   type InstructionTopic,
 } from "./instructions.js";
 export { trimSlashes, trimTrailingSlashes } from "./text.js";
+export { parseStructuredJson } from "./structured-json.js";
