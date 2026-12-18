@@ -1,14 +1,20 @@
+import { LocaleSelect, useLocale } from "./locale.js";
+import { authText } from "./auth-copy.js";
 import React, { useState } from "react";
 import { UserCheck, Lock, Mail, ArrowRight, AlertCircle, Sparkles } from "lucide-react";
 import { useAuth } from "./AuthContext.js";
 
 export function SetupView(): React.JSX.Element {
+  const { locale } = useLocale();
+  const t = (text: string) => authText(text, locale);
   const { setupAdmin } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const alert = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (error) alert.current?.focus(); }, [error]);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -16,19 +22,19 @@ export function SetupView(): React.JSX.Element {
     setError(null);
 
     if (!name.trim()) {
-      setError("Please enter your full name.");
+      setError(t("Please enter your full name."));
       return;
     }
     if (!email.trim() || !email.includes("@")) {
-      setError("Please enter a valid email address.");
+      setError(t("Please enter a valid email address."));
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t("Password must be at least 8 characters."));
       return;
     }
     if (password !== passwordConfirmation) {
-      setError("Passwords do not match.");
+      setError(t("Passwords do not match."));
       return;
     }
 
@@ -41,23 +47,22 @@ export function SetupView(): React.JSX.Element {
         passwordConfirmation,
       });
     } catch (err: any) {
-      setError(err.message || "Failed to initialize system administrator.");
+      setError(err.message || t("Failed to initialize system administrator."));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="auth-container">
+    <div className="auth-container" dir={locale === "fa" ? "rtl" : "ltr"}>
       <div className="auth-card" style={{ maxWidth: "520px" }}>
+        <LocaleSelect />
         <div className="auth-header">
           <div className="auth-icon-badge" style={{ background: "rgba(139, 92, 246, 0.15)", borderColor: "rgba(139, 92, 246, 0.3)" }}>
             <img src="/icon-192.png" alt="AI Review" width={48} height={48} style={{ borderRadius: 10 }} />
           </div>
-          <h2>First-Run Setup</h2>
-          <p>
-            Welcome to the <strong>AI Code Review Platform</strong>. To begin, create your initial root <strong>Administrator</strong> account.
-          </p>
+          <h2>{t("First-Run Setup")}</h2>
+          <p>{t("Welcome to the AI Code Review Platform. To begin, create your initial root Administrator account.")}</p>
         </div>
 
         <div className="setup-banner" style={{
@@ -74,12 +79,12 @@ export function SetupView(): React.JSX.Element {
         }}>
           <Sparkles size={18} style={{ flexShrink: 0 }} />
           <span>
-            This initial account has system-wide permissions (ADMIN) to configure AI models, invite team members, and manage repository projects.
+            {t("This initial account has system-wide permissions (ADMIN) to configure AI models, invite team members, and manage repository projects.")}
           </span>
         </div>
 
         {error && (
-          <div className="auth-error-banner">
+          <div className="auth-error-banner" role="alert" tabIndex={-1} ref={alert}>
             <AlertCircle size={18} />
             <span>{error}</span>
           </div>
@@ -87,12 +92,12 @@ export function SetupView(): React.JSX.Element {
 
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
-            <label>Full Name</label>
+            <label htmlFor="name">{t("Full Name")}</label>
             <div className="input-with-icon">
               <UserCheck size={18} />
               <input
                 type="text"
-                value={name}
+                id="name" autoComplete="name" value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Hossein Ahmadi"
                 required
@@ -102,12 +107,12 @@ export function SetupView(): React.JSX.Element {
           </div>
 
           <div className="form-group">
-            <label>Administrator Email / Username</label>
+            <label htmlFor="email">{t("Administrator Email / Username")}</label>
             <div className="input-with-icon">
               <Mail size={18} />
               <input
                 type="email"
-                value={email}
+                id="email" autoComplete="email" dir="ltr" value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@company.com"
                 required
@@ -116,12 +121,12 @@ export function SetupView(): React.JSX.Element {
           </div>
 
           <div className="form-group">
-            <label>Password (min. 8 characters)</label>
+            <label htmlFor="password">{t("Password (min. 8 characters)")}</label>
             <div className="input-with-icon">
               <Lock size={18} />
               <input
                 type="password"
-                value={password}
+                id="password" autoComplete="new-password" dir="ltr" value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
                 required
@@ -131,12 +136,12 @@ export function SetupView(): React.JSX.Element {
           </div>
 
           <div className="form-group">
-            <label>Confirm Password</label>
+            <label htmlFor="password-confirmation">{t("Confirm Password")}</label>
             <div className="input-with-icon">
               <Lock size={18} />
               <input
                 type="password"
-                value={passwordConfirmation}
+                id="password-confirmation" autoComplete="new-password" dir="ltr" value={passwordConfirmation}
                 onChange={(e) => setPasswordConfirmation(e.target.value)}
                 placeholder="••••••••••••"
                 required
@@ -152,10 +157,10 @@ export function SetupView(): React.JSX.Element {
             disabled={submitting}
           >
             {submitting ? (
-              <span>Initializing System...</span>
+              <span>{t("Initializing System...")}</span>
             ) : (
               <>
-                <span>Complete Setup & Sign In</span>
+                <span>{t("Complete Setup & Sign In")}</span>
                 <ArrowRight size={18} />
               </>
             )}

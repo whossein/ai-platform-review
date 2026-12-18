@@ -919,3 +919,19 @@ input[type="text"],
 .comment-controls > fieldset:first-of-type label { display: grid; gap: .35rem; max-width: 100%; font-size: .85rem; }
 .comment-controls select { min-width: 0; max-width: min(100%, 20rem); }
 .comment-controls > fieldset:first-of-type button { padding: .55rem .8rem; font-size: .82rem; }
+
+.locale-select { display: flex; align-items: center; gap: .5rem; padding: .5rem; color: var(--muted); font-size: .85rem; }
+.locale-select select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: .35rem; }
+.sidebar > .locale-select { margin-inline: .5rem; }
+.mobile-locale { display: none; }
+:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
+[dir=rtl] .nav-item { text-align: start; }
+@media (max-width: 768px) {
+  .mobile-locale { display: block; margin-inline-start: auto; }
+  [dir=rtl] .sidebar { left: auto; right: 0; transform: translateX(100%); }
+  [dir=rtl] .sidebar.open { transform: translateX(0); }
+}
+@media (max-width: 768px) {
+  .sidebar { visibility: hidden; }
+  .sidebar.open { visibility: visible; }
+}

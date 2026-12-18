@@ -43,6 +43,13 @@ try {
   const queue = page.getByText("Your queue is empty.", { exact: true });
   try {
     await page.goto(origin);
+    await page.getByLabel("Language", {exact:true}).selectOption("fa");
+    await page.reload();
+    await page.getByLabel("نام و نام خانوادگی").focus();
+    await page.keyboard.press("Tab");
+    if (!await page.getByLabel("ایمیل مدیر").evaluate(input => input === document.activeElement && input.dir === "ltr"))
+      throw new Error("Keyboard order or email direction incorrect");
+    await page.getByLabel("زبان", {exact:true}).selectOption("en");
     await page.locator('input[type="text"]').fill("Browser Test");
     await page.locator('input[type="email"]').fill(email);
     const passwords = page.locator('input[type="password"]');
@@ -66,6 +73,17 @@ try {
     await page.reload();
     await queue.waitFor();
     console.log("PASS direct navigation and reload");
+    await page.setViewportSize({width:390,height:844});
+    await page.locator(".mobile-locale select").selectOption("fa");
+    await page.reload();
+    await page.getByText("صف شما خالی است.",{exact:true}).waitFor();
+    if (!await page.evaluate(() => document.documentElement.dir === "rtl" &&
+      document.documentElement.scrollWidth <= innerWidth && document.querySelector("#rq-url")?.dir === "ltr"))
+      throw new Error("Mobile RTL queue layout failed");
+    await page.locator(".mobile-locale select").selectOption("en");
+    await page.setViewportSize({width:1280,height:800});
+    await queue.waitFor();
+    console.log("PASS persisted Persian, keyboard labels and mobile RTL");
 
     // Simulate transient read failures only. Polling must never resubmit a review.
     let reads = 0;
