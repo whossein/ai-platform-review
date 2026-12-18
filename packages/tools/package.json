@@ -10,14 +10,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc --noEmit",
+    "build": "node ../../node_modules/typescript/bin/tsc -b",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run --dir src --passWithNoTests",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
     "@ai-review/core": "*",
-    "typescript": "^5.5.0"
+    "typescript": "^5.9.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
