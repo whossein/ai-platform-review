@@ -171,6 +171,7 @@ const start = (opts = {}) =>
       env: {
         PATH: process.env.PATH,
         NODE_ENV: "production",
+        WEB_DIST: path.join(ROOT, "apps", "web", "dist"),
         GITLAB_BASE_URL: gl,
         AI_REVIEW_LLM_ALLOWED_ORIGINS: llmUrl,
         ...opts,
@@ -215,6 +216,10 @@ try {
       if ((await fetch(base + "/api/health")).ok) break;
     } catch {}
     await sleep(200);
+  }
+  for (const route of ["/", "/reviews/example"]) {
+    const page = await fetch(base + route);
+    check(`serve app shell at ${route}`, page.ok && (await page.text()).includes('id="root"'));
   }
   const setup = await api("POST", "/api/auth/setup", {
     name: "Admin",

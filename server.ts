@@ -1345,7 +1345,7 @@ async function startServer() {
   } else {
     const distPath = process.env.WEB_DIST || path.resolve(process.cwd(), "apps/web/dist");
     app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
+    app.get("/{*splat}", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
