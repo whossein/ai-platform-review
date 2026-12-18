@@ -1,0 +1,422 @@
+[
+  {
+    "caseId": "p1-01",
+    "pr": 54,
+    "sourcePath": "packages/ui/package.json",
+    "rationale": "Updates compiler dependency version. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "uncertain",
+        "justification": "TypeScript major upgrade may break compiler options; no tsconfig supplied.",
+        "location": "src/module.json:22",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "typescript",
+        "severity": "medium",
+        "justification": "Major compiler upgrade may break build; compiler configuration and sources unavailable."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-02",
+    "pr": 52,
+    "sourcePath": "apps/api/package.json",
+    "rationale": "Aligns runtime type definitions. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Node type declaration update alone shows no concrete break.",
+        "location": "src/module.json:33",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "@types/node",
+        "severity": "medium",
+        "justification": "Runtime compatibility depends on target Node version and APIs used."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-03",
+    "pr": 50,
+    "sourcePath": "packages/ui/package.json",
+    "rationale": "Updates test runner patch version. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Patch update has no visible behavioral issue.",
+        "location": "src/module.json:23",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "vitest",
+        "severity": "none",
+        "justification": "Patch range update has no evident defect."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-04",
+    "pr": 51,
+    "sourcePath": ".github/workflows/security.yml",
+    "rationale": "Keeps security initialization and analysis on the same revision. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Both CodeQL actions updated together with pinned SHAs.",
+        "location": "src/module.yml:27",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "CodeQL uses",
+        "severity": "none",
+        "justification": "Both actions consistently update to the same pinned revision."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-05",
+    "pr": 30,
+    "sourcePath": "apps/web/package.json",
+    "rationale": "Dependency hoisting cannot be established from this excerpt. Exclude the provisional regression attribution.",
+    "reviewers": [
+      {
+        "verdict": "uncertain",
+        "justification": "Major icon library update may alter React peer resolution; dependency tree unavailable.",
+        "location": "src/module.json:17",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "lucide-react",
+        "severity": "medium",
+        "justification": "Major upgrade could remove exports; no consumer imports supplied."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-06",
+    "pr": 43,
+    "sourcePath": ".github/workflows/commitlint.yml",
+    "rationale": "Updates CI runtime setup revision. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Pinned setup action update has no visible configuration issue.",
+        "location": "src/module.yml:26",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "actions/setup-node",
+        "severity": "none",
+        "justification": "Pinned action revision updated with settings preserved."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-07",
+    "pr": 42,
+    "sourcePath": ".github/workflows/workflow-lint.yml",
+    "rationale": "Updates CI environment setup revision. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Pinned setup action update preserves usage.",
+        "location": "src/module.yml:23",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "astral-sh/setup-uv",
+        "severity": "none",
+        "justification": "Pinned action revision updated without behavior changes."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-08",
+    "pr": 37,
+    "sourcePath": ".github/workflows/ci.yml",
+    "rationale": "Updates dependency review action revision. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Dependency review action update preserves inputs.",
+        "location": "src/module.yml:58",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "dependency-review-action",
+        "severity": "none",
+        "justification": "Pinned action revision updated with threshold preserved."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-09",
+    "pr": 49,
+    "sourcePath": "apps/web/src/review-queue.ts",
+    "rationale": "Adds optional execution metadata to a job type. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Optional type-only field does not alter runtime.",
+        "location": "src/module.ts:3",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "ReviewJob.execution",
+        "severity": "none",
+        "justification": "Optional type-only field preserves existing object compatibility."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-10",
+    "pr": 48,
+    "sourcePath": "packages/git/src/index.ts",
+    "rationale": "Exports a review digest function. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Exports digest helper; no conflict shown.",
+        "location": "src/module.ts:46",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "reviewDigest export",
+        "severity": "medium",
+        "justification": "Target module and export are not provided for verification."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-11",
+    "pr": 46,
+    "sourcePath": "apps/web/src/ReviewQueueView.tsx",
+    "rationale": "PR introduces polling that exits on error. Source lines 40\u201354 are renumbered to the excerpt. Machine annotation, unverified.",
+    "reviewers": [
+      {
+        "verdict": "defect",
+        "justification": "A failed refresh sets error, which prevents subsequent polling even with active jobs.",
+        "location": "src/module.tsx:12",
+        "severity": "medium"
+      },
+      {
+        "verdict": "defect",
+        "location": "polling effect",
+        "severity": "medium",
+        "justification": "A failed poll sets error and permanently stops polling until another load is triggered; no retry is shown."
+      }
+    ],
+    "resolution": "positive"
+  },
+  {
+    "caseId": "p1-12",
+    "pr": 28,
+    "sourcePath": "preload.cjs",
+    "rationale": "Exposes update operations through the desktop bridge. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "uncertain",
+        "justification": "Updater bridge invokes privileged IPC; handler authorization and behavior are not provided.",
+        "location": "src/module.cjs:5",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "desktopUpdater.install",
+        "severity": "medium",
+        "justification": "Renderer can request installation; authorization and validation depend on unseen main-process handlers."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-13",
+    "pr": 26,
+    "sourcePath": "packages/llm/src/index.ts",
+    "rationale": "Exports a host matching helper. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Additional named export has no visible conflict.",
+        "location": "src/module.ts:35",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "hostMatches export",
+        "severity": "medium",
+        "justification": "Export requires matching declaration in source module, which is not provided."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-14",
+    "pr": 25,
+    "sourcePath": "packages/core/package.json",
+    "rationale": "Scopes test discovery to source and updates the runner. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Test discovery narrowed to source directory; package tests reside there by convention but no contrary evidence.",
+        "location": "src/module.json:15",
+        "severity": null
+      },
+      {
+        "verdict": "uncertain",
+        "location": "vitest test script",
+        "severity": "medium",
+        "justification": "Restricting discovery to src can omit tests outside src; test layout not provided."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-15",
+    "pr": 13,
+    "sourcePath": "apps/web/package.json",
+    "rationale": "Aligns UI runtime and type package major versions. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "React and React DOM versions are aligned.",
+        "location": "src/module.json:18",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "react-dom",
+        "severity": "none",
+        "justification": "Aligns React DOM runtime and type versions with React 19."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-16",
+    "pr": 12,
+    "sourcePath": "apps/web/package.json",
+    "rationale": "Peer compatibility is not established by this hunk alone. Leave unverified.",
+    "reviewers": [
+      {
+        "verdict": "uncertain",
+        "justification": "Vite major update may conflict with the older React plugin peer range; package metadata unavailable.",
+        "location": "src/module.json:26",
+        "severity": null
+      },
+      {
+        "verdict": "defect",
+        "location": "vite",
+        "severity": "high",
+        "justification": "Vite 8 upgrade leaves Vitest 2 and plugin-react 4, whose supported Vite peer ranges may exclude Vite 8, risking install or test failures."
+      }
+    ],
+    "resolution": "uncertain"
+  },
+  {
+    "caseId": "p1-17",
+    "pr": 10,
+    "sourcePath": "apps/web/package.json",
+    "rationale": "React is upgraded to 19 while React DOM remains on 18 in this change.",
+    "reviewers": [
+      {
+        "verdict": "defect",
+        "justification": "React 19 is paired with React DOM 18, risking incompatible renderer APIs.",
+        "location": "src/module.json:18",
+        "severity": "high"
+      },
+      {
+        "verdict": "defect",
+        "location": "react",
+        "severity": "high",
+        "justification": "React 19 is paired with React DOM 18 and mismatched type versions, causing peer dependency conflicts and runtime incompatibility."
+      }
+    ],
+    "resolution": "positive"
+  },
+  {
+    "caseId": "p1-18",
+    "pr": 9,
+    "sourcePath": "apps/api/package.json",
+    "rationale": "Updates TypeScript execution tool version. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "tsx range update stays within the same major.",
+        "location": "src/module.json:34",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "tsx",
+        "severity": "none",
+        "justification": "Raises minimum within the existing major version."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-19",
+    "pr": 8,
+    "sourcePath": ".github/dependabot.yml",
+    "rationale": "Adds scheduled dependency update configuration. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Weekly updates and grouping are valid Dependabot configuration.",
+        "location": "src/module.yml:1",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "updates",
+        "severity": "none",
+        "justification": "Valid weekly npm and GitHub Actions Dependabot configuration."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  },
+  {
+    "caseId": "p1-20",
+    "pr": 6,
+    "sourcePath": "apps/web/src/env.d.ts",
+    "rationale": "Declares a build-injected version constant. Scoped excerpt has no established defect; annotation is provisional and requires human review.",
+    "reviewers": [
+      {
+        "verdict": "clean",
+        "justification": "Ambient constant declaration is valid for a build-time define.",
+        "location": "src/module.ts:2",
+        "severity": null
+      },
+      {
+        "verdict": "clean",
+        "location": "__APP_VERSION__",
+        "severity": "none",
+        "justification": "Ambient constant declaration is valid for a build-time injected value."
+      }
+    ],
+    "resolution": "clean-excerpt"
+  }
+]

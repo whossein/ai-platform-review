@@ -1,0 +1,452 @@
+[
+  {
+    "id": "p1-01",
+    "name": "Real change 1",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/ui\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"Shared UI component library (web + desktop).\",\n  \"type\": \"module\",\n  \"main\": \"./src/index.ts\",\n  \"types\": \"./src/index.ts\",\n  \"exports\": {\n    \".\": \"./src/index.ts\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -b\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --dir src --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\"\n  },\n  \"devDependencies\": {\n    \"typescript\": \"^7.0.2\",\n    \"vitest\": \"^5.1.2\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -20,5 +20,5 @@\n   },\n   \"devDependencies\": {\n-    \"typescript\": \"^5.5.0\",\n+    \"typescript\": \"^7.0.2\",\n     \"vitest\": \"^5.1.2\"\n   }\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-02",
+    "name": "Real change 2",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/api\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"HTTP API surface that hosts the shared review pipeline for the Web and Desktop UIs.\",\n  \"type\": \"module\",\n  \"main\": \"./src/index.ts\",\n  \"types\": \"./src/index.ts\",\n  \"exports\": {\n    \".\": \"./src/index.ts\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -b\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --dir src --passWithNoTests\",\n    \"start\": \"tsx src/index.ts\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/agent-runtime\": \"*\",\n    \"@team/context-engine\": \"*\",\n    \"@team/core\": \"*\",\n    \"@team/git\": \"*\",\n    \"@team/llm\": \"*\",\n    \"@team/memory\": \"*\",\n    \"@team/orchestrator\": \"*\",\n    \"@team/project-index\": \"*\",\n    \"@team/repository\": \"*\",\n    \"@team/shared\": \"*\",\n    \"@team/workflow-engine\": \"*\",\n    \"pg\": \"^8.23.1\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^26.6.6\",\n    \"@types/pg\": \"^8.23.1\",\n    \"tsx\": \"^4.23.16\",\n    \"typescript\": \"^5.5.0\",\n    \"vitest\": \"^5.1.2\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -32,5 +32,5 @@\n   },\n   \"devDependencies\": {\n-    \"@types/node\": \"^20.0.0\",\n+    \"@types/node\": \"^26.6.6\",\n     \"@types/pg\": \"^8.23.1\",\n     \"tsx\": \"^4.23.16\",\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-03",
+    "name": "Real change 3",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/ui\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"Shared UI component library (web + desktop).\",\n  \"type\": \"module\",\n  \"main\": \"./src/index.ts\",\n  \"types\": \"./src/index.ts\",\n  \"exports\": {\n    \".\": \"./src/index.ts\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -b\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --dir src --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\"\n  },\n  \"devDependencies\": {\n    \"typescript\": \"^5.5.0\",\n    \"vitest\": \"^5.1.2\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -21,5 +21,5 @@\n   \"devDependencies\": {\n     \"typescript\": \"^5.5.0\",\n-    \"vitest\": \"^5.1.0\"\n+    \"vitest\": \"^5.1.2\"\n   }\n }\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-04",
+    "name": "Real change 4",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.yml",
+        "content": "name: Security\n\non:\n  pull_request:\n  push:\n    branches: [main]\n  schedule:\n    - cron: \"0 5 * * 1\" # weekly, catches new CodeQL queries against unchanged code\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: security-${{ github.ref }}\n  cancel-in-progress: true\n\njobs:\n  codeql:\n    name: CodeQL\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    permissions:\n      security-events: write # upload results to the Security tab\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Initialize CodeQL\n        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n        with:\n          languages: javascript-typescript\n      - name: Analyze with CodeQL\n        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.yml b/src/module.yml\n--- a/src/module.yml\n+++ b/src/module.yml\n@@ -26,7 +26,7 @@ jobs:\n         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n       - name: Initialize CodeQL\n-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n         with:\n           languages: javascript-typescript\n       - name: Analyze with CodeQL\n-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-05",
+    "name": "Real change 5",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/web\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"React web UI (ADR-0001). Runs reviews against the @team/api server.\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"tsc --noEmit && vite build\",\n    \"preview\": \"vite preview\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --dir src --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\",\n    \"lucide-react\": \"^1.73.0\",\n    \"react\": \"^19.3.1\",\n    \"react-dom\": \"^19.3.1\"\n  },\n  \"devDependencies\": {\n    \"@types/react\": \"^19.3.0\",\n    \"@types/react-dom\": \"^19.3.0\",\n    \"@vitejs/plugin-react\": \"^6.3.0\",\n    \"typescript\": \"^5.5.0\",\n    \"vite\": \"^8.3.7\",\n    \"vitest\": \"^5.1.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -15,5 +15,5 @@\n   \"dependencies\": {\n     \"@team/core\": \"*\",\n-    \"lucide-react\": \"^0.546.0\",\n+    \"lucide-react\": \"^1.73.0\",\n     \"react\": \"^19.3.1\",\n     \"react-dom\": \"^19.3.1\"\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-06",
+    "name": "Real change 6",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.yml",
+        "content": "name: Commitlint\n\non:\n  pull_request:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: commitlint-${{ github.ref }}\n  cancel-in-progress: true\n\njobs:\n  commitlint:\n    name: Conventional commits\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          fetch-depth: 0\n      - name: Set up Node\n        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version-file: .nvmrc\n          cache: npm\n      - name: Install dependencies\n        run: npm ci\n        env:\n          ELECTRON_SKIP_BINARY_DOWNLOAD: 1\n          HUSKY: 0\n      # Dependabot bodies break body-max-line-length; its PR title is still linted below.\n      - name: Lint PR commits\n        if: github.actor != 'dependabot[bot]'\n        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose\n      # Squash merges use the PR title as the commit message, so it must be conventional too.\n      - name: Lint PR title\n        env:\n          PR_TITLE: ${{ github.event.pull_request.title }}\n        run: echo \"$PR_TITLE\" | npx commitlint --verbose\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.yml b/src/module.yml\n--- a/src/module.yml\n+++ b/src/module.yml\n@@ -23,5 +23,5 @@ jobs:\n           fetch-depth: 0\n       - name: Set up Node\n-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n         with:\n           node-version-file: .nvmrc\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-07",
+    "name": "Real change 7",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.yml",
+        "content": "name: Workflow lint\n\non:\n  pull_request:\n    paths: [\".github/workflows/**\"]\n\npermissions:\n  contents: read\n\njobs:\n  # Static security audit of the workflows themselves (template injection, over-broad permissions, ...).\n  zizmor:\n    name: zizmor\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Set up uv\n        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2\n      - name: Audit workflows\n        run: uvx zizmor --min-severity high .github/workflows\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.yml b/src/module.yml\n--- a/src/module.yml\n+++ b/src/module.yml\n@@ -20,5 +20,5 @@ jobs:\n           persist-credentials: false\n       - name: Set up uv\n-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3\n+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2\n       - name: Audit workflows\n         run: uvx zizmor --min-severity high .github/workflows\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-08",
+    "name": "Real change 8",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.yml",
+        "content": "name: CI\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: true\n\njobs:\n  check:\n    name: Lint, test, build, e2e\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    env:\n      HUSKY: 0\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Set up Node\n        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version-file: .nvmrc\n          cache: npm\n      - name: Install dependencies\n        run: npm ci\n        env:\n          ELECTRON_SKIP_BINARY_DOWNLOAD: 1\n      # Turbo's local cache: unchanged packages skip typecheck/test/build.\n      - name: Restore Turbo cache\n        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n        with:\n          path: .turbo/cache\n          key: turbo-${{ runner.os }}-${{ github.sha }}\n          restore-keys: turbo-${{ runner.os }}-\n      - name: Typecheck\n        run: npm run lint\n      - name: Test\n        run: npm test && node --test scripts/release.test.mjs scripts/backup.test.mjs\n      - name: Build\n        run: npm run build\n      # Boots dist/server.cjs against a fake GitLab + fake LLM; no secrets needed.\n      - name: E2E smoke test\n        run: npm run e2e\n\n  # Fails a PR that adds a dependency with a known high/critical vulnerability.\n  dependency-review:\n    name: Dependency review\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Checkout\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Review dependencies\n        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1\n        with:\n          fail-on-severity: high\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.yml b/src/module.yml\n--- a/src/module.yml\n+++ b/src/module.yml\n@@ -56,5 +56,5 @@ jobs:\n         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n       - name: Review dependencies\n-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0\n+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1\n         with:\n           fail-on-severity: high\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-09",
+    "name": "Real change 9",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.ts",
+        "content": "import type { ReviewExecution } from \"@team/core\";\nexport interface ReviewJob {\n  execution?: ReviewExecution;\n  id: string;\n  status: string;\n  mrUrl: string;\n  projectId: string;\n  createdAt: string;\n}\n\nexport function canCancelJob(job: Pick<ReviewJob, \"status\">): boolean {\n  return job.status === \"pending\" || job.status === \"queued\";\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.ts b/src/module.ts\n--- a/src/module.ts\n+++ b/src/module.ts\n@@ -1,3 +1,5 @@\n+import type { ReviewExecution } from \"@team/core\";\n export interface ReviewJob {\n+  execution?: ReviewExecution;\n   id: string;\n   status: string;\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-10",
+    "name": "Real change 10",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.ts",
+        "content": "/**\n * @team/git\n *\n * Provider-agnostic git integration (Phase 9, ADR-0005):\n *  - `GitLabProvider` \u2014 first concrete provider (self-hosted REST v4),\n *    implementing read MR/diff/discussions, create/reply/resolve discussion,\n *    approve, and pipeline status.\n *  - `MapGitProviderRegistry` \u2014 dynamic provider registration by kind.\n *  - `ReviewPublisher` \u2014 maps adjudicated issues \u2192 inline discussions + summary.\n *  - `FetchHttpClient` \u2014 production HTTP transport (injectable for tests).\n *  - `parseGitLabMrUrl` \u2014 resolves an MR URL into a `ChangeRequestRef`.\n *  - `resolveDiffInput` \u2014 resolves raw diff or remote PR/MR URLs into normalized diff text.\n *  - `parseDiffToFiles` \u2014 parses unified diff hunks into simulated source files.\n */\n\nexport type { HttpClient, HttpRequest, HttpResponse } from \"./http.js\";\nexport { FetchHttpClient, gitlabBase } from \"./http.js\";\nexport { GitLabProvider, type GitLabOptions } from \"./gitlab.js\";\nexport { GitHubProvider, type GitHubOptions } from \"./github.js\";\nexport { MapGitProviderRegistry } from \"./registry.js\";\nexport {\n  ReviewPublisher,\n  publishReview,\n  type PublishReviewParams,\n  renderIssueComment,\n  renderSummaryComment,\n  type PublishOptions,\n  type PublishResult,\n} from \"./publisher.js\";\nexport {\n  parseGitLabMrUrl,\n  gitlabBaseUrlFromMrUrl,\n  parseGitHubPrUrl,\n  parseChangeRequestUrl,\n  baseUrlFromChangeRequestUrl,\n  extractRepositoryIdentity,\n  isSameRepository,\n  extractMergeRequestNumber,\n} from \"./url.js\";\nexport { resolveDiffInput, parseDiffToFiles } from \"./resolver.js\";\nexport {\n  fetchChangeRequestMeta,\n  fetchChangeRequestCommitMessages,\n  type ChangeRequestMeta,\n} from \"./meta.js\";\nexport { reviewDigest } from \"./review-digest.js\";\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.ts b/src/module.ts\n--- a/src/module.ts\n+++ b/src/module.ts\n@@ -44,2 +44,3 @@ export {\n   type ChangeRequestMeta,\n } from \"./meta.js\";\n+export { reviewDigest } from \"./review-digest.js\";\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-11",
+    "name": "Real change 11",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.tsx",
+        "content": "  const load = useCallback(async () => {\n    setLoading(true);\n    setError(\"\");\n    try {\n      const body = await request(\"/api/review-jobs\");\n      setJobs(Array.isArray(body.jobs) ? body.jobs : []);\n    } catch (e) { setError(e instanceof Error ? e.message : \"\"); }\n    finally { setLoading(false); }\n  }, [request]);\n  useEffect(() => { void load(); }, [load]);\n  useEffect(() => {\n    if (busy || loading || error || !jobs.some(job => [\"queued\",\"running\"].includes(job.status))) return;\n    const timer = window.setTimeout(() => void load(), 3000);\n    return () => window.clearTimeout(timer);\n  }, [jobs, load, loading, busy, error]);\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.tsx b/src/module.tsx\n--- /dev/null\n+++ b/src/module.tsx\n@@ -0,0 +1,15 @@\n+  const load = useCallback(async () => {\n+    setLoading(true);\n+    setError(\"\");\n+    try {\n+      const body = await request(\"/api/review-jobs\");\n+      setJobs(Array.isArray(body.jobs) ? body.jobs : []);\n+    } catch (e) { setError(e instanceof Error ? e.message : \"\"); }\n+    finally { setLoading(false); }\n+  }, [request]);\n+  useEffect(() => { void load(); }, [load]);\n+  useEffect(() => {\n+    if (busy || loading || error || !jobs.some(job => [\"queued\",\"running\"].includes(job.status))) return;\n+    const timer = window.setTimeout(() => void load(), 3000);\n+    return () => window.clearTimeout(timer);\n+  }, [jobs, load, loading, busy, error]);\n",
+    "expectedFindings": [
+      {
+        "id": "E1",
+        "file": "src/module.tsx",
+        "lineRange": [
+          12,
+          12
+        ],
+        "category": "correctness",
+        "severity": "medium",
+        "requiredKeywords": [
+          "poll"
+        ],
+        "description": "A transient load error disables the polling effect. The error remains set until a manual reload, so queued or running jobs stop updating."
+      }
+    ],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-12",
+    "name": "Real change 12",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.cjs",
+        "content": "const { contextBridge, ipcRenderer } = require(\"electron\");\n\ncontextBridge.exposeInMainWorld(\"desktopUpdater\", {\n  check: () => ipcRenderer.invoke(\"update:check\"),\n  install: () => ipcRenderer.invoke(\"update:install\"),\n});\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.cjs b/src/module.cjs\nnew file mode 100644\n--- /dev/null\n+++ b/src/module.cjs\n@@ -0,0 +1,6 @@\n+const { contextBridge, ipcRenderer } = require(\"electron\");\n+\n+contextBridge.exposeInMainWorld(\"desktopUpdater\", {\n+  check: () => ipcRenderer.invoke(\"update:check\"),\n+  install: () => ipcRenderer.invoke(\"update:install\"),\n+});\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-13",
+    "name": "Real change 13",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.ts",
+        "content": "/**\n * @team/llm\n *\n * Provider-agnostic LLM layer (ADR-0007):\n *  - `MockLLMProvider`     \u2014 offline, deterministic, zero-cost provider for\n *                            local dev/tests/demos (no API key required).\n *  - `CheapestFirstRouter` \u2014 selects the cheapest capable model.\n *  - `RoutingLLMClient`    \u2014 the high-level handle agents use; hides models.\n *\n * Real providers (Claude/OpenAI/Gemini/Ollama/\u2026) implement `LLMProvider` and\n * drop in without changing any caller.\n */\n\nexport { MockLLMProvider } from \"./mock-provider.js\";\nexport {\n  OpenAICompatibleProvider,\n  providerFromEnv,\n  providersFromEnv,\n  resolveApiKey,\n  normalizeBaseUrl,\n  type OpenAICompatibleOptions,\n  type OpenAICompatibleModel,\n} from \"./openai-provider.js\";\nexport {\n  CheapestFirstRouter,\n  RoutingLLMClient,\n  type RoutingClientOptions,\n} from \"./client.js\";\nexport { resolveMaxConcurrency } from \"./rate-limit.js\";\nexport { CachingLLMClient, llmRequestKey } from \"./cache.js\";\nexport {\n  PROVIDER_CATALOG,\n  resolveProviderPreset,\n  hostMatches,\n  type ProviderKey,\n  type ProviderPreset,\n} from \"./provider-catalog.js\";\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.ts b/src/module.ts\n--- a/src/module.ts\n+++ b/src/module.ts\n@@ -32,4 +32,5 @@ export {\n   PROVIDER_CATALOG,\n   resolveProviderPreset,\n+  hostMatches,\n   type ProviderKey,\n   type ProviderPreset,\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-14",
+    "name": "Real change 14",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/core\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"Domain model and contracts. No business logic. Everything depends inward on this package (ADR-0002).\",\n  \"type\": \"module\",\n  \"main\": \"./src/index.ts\",\n  \"types\": \"./src/index.ts\",\n  \"exports\": {\n    \".\": \"./src/index.ts\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -b\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --dir src\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"devDependencies\": {\n    \"typescript\": \"^5.5.0\",\n    \"vitest\": \"^5.1.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -13,10 +13,10 @@\n     \"build\": \"tsc -b\",\n     \"typecheck\": \"tsc --noEmit\",\n-    \"test\": \"vitest run\",\n+    \"test\": \"vitest run --dir src\",\n     \"clean\": \"rm -rf dist *.tsbuildinfo\"\n   },\n   \"devDependencies\": {\n     \"typescript\": \"^5.5.0\",\n-    \"vitest\": \"^2.0.0\"\n+    \"vitest\": \"^5.1.0\"\n   }\n }\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-15",
+    "name": "Real change 15",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/web\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"React web UI (ADR-0001). Runs reviews against the @team/api server.\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"tsc --noEmit && vite build\",\n    \"preview\": \"vite preview\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\",\n    \"lucide-react\": \"^0.546.0\",\n    \"react\": \"^19.3.1\",\n    \"react-dom\": \"^19.3.1\"\n  },\n  \"devDependencies\": {\n    \"@types/react\": \"^19.3.0\",\n    \"@types/react-dom\": \"^19.3.0\",\n    \"@vitejs/plugin-react\": \"^4.3.0\",\n    \"typescript\": \"^5.5.0\",\n    \"vite\": \"^8.3.6\",\n    \"vitest\": \"^2.0.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -17,9 +17,9 @@\n     \"lucide-react\": \"^0.546.0\",\n     \"react\": \"^19.3.1\",\n-    \"react-dom\": \"^18.3.1\"\n+    \"react-dom\": \"^19.3.1\"\n   },\n   \"devDependencies\": {\n     \"@types/react\": \"^19.3.0\",\n-    \"@types/react-dom\": \"^18.3.0\",\n+    \"@types/react-dom\": \"^19.3.0\",\n     \"@vitejs/plugin-react\": \"^4.3.0\",\n     \"typescript\": \"^5.5.0\",\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-16",
+    "name": "Real change 16",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/web\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"React web UI (ADR-0001). Runs reviews against the @team/api server.\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"tsc --noEmit && vite build\",\n    \"preview\": \"vite preview\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\",\n    \"lucide-react\": \"^0.546.0\",\n    \"react\": \"^19.3.1\",\n    \"react-dom\": \"^18.3.1\"\n  },\n  \"devDependencies\": {\n    \"@types/react\": \"^19.3.0\",\n    \"@types/react-dom\": \"^18.3.0\",\n    \"@vitejs/plugin-react\": \"^4.3.0\",\n    \"typescript\": \"^5.5.0\",\n    \"vite\": \"^8.3.6\",\n    \"vitest\": \"^2.0.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -24,5 +24,5 @@\n     \"@vitejs/plugin-react\": \"^4.3.0\",\n     \"typescript\": \"^5.5.0\",\n-    \"vite\": \"^5.4.0\",\n+    \"vite\": \"^8.3.6\",\n     \"vitest\": \"^2.0.0\"\n   }\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-17",
+    "name": "Real change 17",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/web\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"React web UI (ADR-0001). Runs reviews against the @team/api server.\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"tsc --noEmit && vite build\",\n    \"preview\": \"vite preview\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --passWithNoTests\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\",\n    \"lucide-react\": \"^0.546.0\",\n    \"react\": \"^19.3.1\",\n    \"react-dom\": \"^18.3.1\"\n  },\n  \"devDependencies\": {\n    \"@types/react\": \"^19.3.0\",\n    \"@types/react-dom\": \"^18.3.0\",\n    \"@vitejs/plugin-react\": \"^4.3.0\",\n    \"typescript\": \"^5.5.0\",\n    \"vite\": \"^5.4.0\",\n    \"vitest\": \"^2.0.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -16,9 +16,9 @@\n     \"@team/core\": \"*\",\n     \"lucide-react\": \"^0.546.0\",\n-    \"react\": \"^18.3.1\",\n+    \"react\": \"^19.3.1\",\n     \"react-dom\": \"^18.3.1\"\n   },\n   \"devDependencies\": {\n-    \"@types/react\": \"^18.3.0\",\n+    \"@types/react\": \"^19.3.0\",\n     \"@types/react-dom\": \"^18.3.0\",\n     \"@vitejs/plugin-react\": \"^4.3.0\",\n",
+    "expectedFindings": [
+      {
+        "id": "E1",
+        "file": "src/module.json",
+        "lineRange": [
+          18,
+          19
+        ],
+        "category": "correctness",
+        "severity": "high",
+        "requiredKeywords": [
+          "react"
+        ],
+        "description": "React and react-dom major versions diverge in this workspace."
+      }
+    ],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-18",
+    "name": "Real change 18",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.json",
+        "content": "{\n  \"name\": \"@team/api\",\n  \"version\": \"0.0.0\",\n  \"private\": true,\n  \"description\": \"HTTP API surface that hosts the shared review pipeline for the Web and Desktop UIs.\",\n  \"type\": \"module\",\n  \"main\": \"./src/index.ts\",\n  \"types\": \"./src/index.ts\",\n  \"exports\": {\n    \".\": \"./src/index.ts\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc -b\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run --passWithNoTests\",\n    \"start\": \"tsx src/index.ts\",\n    \"clean\": \"rm -rf dist *.tsbuildinfo\"\n  },\n  \"dependencies\": {\n    \"@team/core\": \"*\",\n    \"@team/git\": \"*\",\n    \"@team/llm\": \"*\",\n    \"@team/orchestrator\": \"*\",\n    \"@team/project-index\": \"*\",\n    \"@team/shared\": \"*\",\n    \"@team/context-engine\": \"*\",\n    \"@team/agent-runtime\": \"*\",\n    \"@team/memory\": \"*\",\n    \"@team/repository\": \"*\",\n    \"@team/workflow-engine\": \"*\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^20.0.0\",\n    \"tsx\": \"^4.23.15\",\n    \"typescript\": \"^5.5.0\",\n    \"vitest\": \"^2.0.0\"\n  }\n}\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.json b/src/module.json\n--- a/src/module.json\n+++ b/src/module.json\n@@ -32,5 +32,5 @@\n   \"devDependencies\": {\n     \"@types/node\": \"^20.0.0\",\n-    \"tsx\": \"^4.0.0\",\n+    \"tsx\": \"^4.23.15\",\n     \"typescript\": \"^5.5.0\",\n     \"vitest\": \"^2.0.0\"\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-19",
+    "name": "Real change 19",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.yml",
+        "content": "version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule:\n      interval: weekly\n    commit-message:\n      prefix: chore(deps)\n    groups:\n      minor-and-patch:\n        update-types: [minor, patch]\n  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: weekly\n    commit-message:\n      prefix: ci\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.yml b/src/module.yml\nnew file mode 100644\n--- /dev/null\n+++ b/src/module.yml\n@@ -0,0 +1,17 @@\n+version: 2\n+updates:\n+  - package-ecosystem: npm\n+    directory: /\n+    schedule:\n+      interval: weekly\n+    commit-message:\n+      prefix: chore(deps)\n+    groups:\n+      minor-and-patch:\n+        update-types: [minor, patch]\n+  - package-ecosystem: github-actions\n+    directory: /\n+    schedule:\n+      interval: weekly\n+    commit-message:\n+      prefix: ci\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  },
+  {
+    "id": "p1-20",
+    "name": "Real change 20",
+    "origin": "historical_mr",
+    "status": "unverified",
+    "datasetVersion": "p1.0",
+    "annotationVersion": "1.0",
+    "tags": [
+      "real",
+      "machine-annotated"
+    ],
+    "inputFiles": [
+      {
+        "path": "src/module.ts",
+        "content": "/** Version of the root package.json, injected by `define` in vite.config.ts. */\ndeclare const __APP_VERSION__: string;\n"
+      }
+    ],
+    "diff": "diff --git a/src/module.ts b/src/module.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/module.ts\n@@ -0,0 +1,2 @@\n+/** Version of the root package.json, injected by `define` in vite.config.ts. */\n+declare const __APP_VERSION__: string;\n",
+    "expectedFindings": [],
+    "antiFindings": []
+  }
+]
