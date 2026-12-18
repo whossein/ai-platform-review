@@ -1390,7 +1390,7 @@ export function SettingsView() {
                     <Globe size={14} style={{ flexShrink: 0 }} />
                     <span
                       style={{
-                        fontFamily: "monospace",
+                        fontFamily: "var(--font-mono)",
                         fontSize: "0.8rem",
                         color: "var(--text)",
                       }}
@@ -1432,7 +1432,7 @@ export function SettingsView() {
                       <Key size={14} />
                       <span>
                         {p.apiKey ? (
-                          <span style={{ fontFamily: "monospace" }}>
+                          <span style={{ fontFamily: "var(--font-mono)" }}>
                             Key: {p.apiKey.slice(0, 4)}••••{p.apiKey.slice(-4)}
                           </span>
                         ) : p.provider === "ollama" ? (

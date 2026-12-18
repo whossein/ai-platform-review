@@ -89,7 +89,7 @@ function IssueItem({ issue }: { issue: ReviewIssue }) {
               margin: "0.25rem 0 0 0",
               whiteSpace: "pre-wrap",
               fontSize: "0.85rem",
-              fontFamily: "monospace",
+              fontFamily: "var(--font-mono)",
             }}
           >
             {issue.suggestion.description}

@@ -448,7 +448,7 @@ export function ProjectsView({
                     background: "rgba(59, 130, 246, 0.15)",
                     color: "var(--accent)",
                     border: "1px solid rgba(59, 130, 246, 0.3)",
-                    fontFamily: "ui-monospace, monospace",
+                    fontFamily: "var(--font-mono)",
                     wordBreak: "break-all",
                   }}
                 >
@@ -463,7 +463,7 @@ export function ProjectsView({
                       background: "rgba(139, 148, 158, 0.15)",
                       color: "var(--muted)",
                       border: "1px solid var(--border)",
-                      fontFamily: "ui-monospace, monospace",
+                      fontFamily: "var(--font-mono)",
                       wordBreak: "break-all",
                     }}
                   >
@@ -544,7 +544,7 @@ export function ProjectsView({
                   onMouseEnter={(e) => ((e.target as HTMLElement).style.color = "var(--accent)")}
                   onMouseLeave={(e) => ((e.target as HTMLElement).style.color = "var(--muted)")}
                 >
-                  <span className="break-url" style={{ fontFamily: "ui-monospace, monospace", wordBreak: "break-all", overflowWrap: "anywhere" }}>
+                  <span className="break-url" style={{ fontFamily: "var(--font-mono)", wordBreak: "break-all", overflowWrap: "anywhere" }}>
                     {projectDetails.project.repositoryUrl}
                   </span>
                   <ExternalLink size={14} style={{ flexShrink: 0 }} />
@@ -996,7 +996,7 @@ export function ProjectsView({
                             style={{
                               fontSize: "0.75rem",
                               color: "var(--muted)",
-                              fontFamily: "ui-monospace, monospace",
+                              fontFamily: "var(--font-mono)",
                               wordBreak: "break-all",
                               overflowWrap: "anywhere",
                               marginTop: "0.2rem",
@@ -1436,7 +1436,7 @@ export function ProjectsView({
                       >
                         AI System Instructions & Guidelines (توضیحات سیستمی به هوش مصنوعی)
                       </label>
-                      <span style={{ fontSize: "0.75rem", color: "var(--muted)", fontFamily: "monospace" }}>
+                      <span style={{ fontSize: "0.75rem", color: "var(--muted)", fontFamily: "var(--font-mono)" }}>
                         {editInstructions.length} characters ({editInstructions.split("\n").filter(Boolean).length} lines)
                       </span>
                     </div>
@@ -1454,7 +1454,7 @@ export function ProjectsView({
                         borderRadius: "8px",
                         color: "var(--text)",
                         fontSize: "0.85rem",
-                        fontFamily: "ui-monospace, monospace",
+                        fontFamily: "var(--font-mono)",
                         lineHeight: 1.6,
                         boxSizing: "border-box",
                         resize: "vertical",
@@ -1539,7 +1539,7 @@ export function ProjectsView({
                             maxHeight: "260px",
                             overflow: "auto",
                             fontSize: "0.8rem",
-                            fontFamily: "ui-monospace, monospace",
+                            fontFamily: "var(--font-mono)",
                             color: "var(--text)",
                             whiteSpace: "pre-wrap",
                             wordBreak: "break-word",
@@ -1681,7 +1681,7 @@ export function ProjectsView({
                           <span style={{ fontSize: "0.8rem", color: "var(--muted)", fontWeight: 600, textTransform: "uppercase" }}>
                             Current Active Guidelines
                           </span>
-                          <span style={{ fontSize: "0.75rem", color: "var(--accent)", fontFamily: "monospace" }}>
+                          <span style={{ fontSize: "0.75rem", color: "var(--accent)", fontFamily: "var(--font-mono)" }}>
                             ({projectDetails.project.customInstructions.length} chars)
                           </span>
                           {projectDetails.project.compactInstructions && (
@@ -1721,7 +1721,7 @@ export function ProjectsView({
                           border: "1px solid var(--border)",
                           borderRadius: "8px",
                           padding: "1rem",
-                          fontFamily: "ui-monospace, monospace",
+                          fontFamily: "var(--font-mono)",
                           fontSize: "0.85rem",
                           color: "var(--text)",
                           whiteSpace: "pre-wrap",
@@ -1752,7 +1752,7 @@ export function ProjectsView({
                           style={{
                             margin: 0,
                             fontSize: "0.78rem",
-                            fontFamily: "monospace",
+                            fontFamily: "var(--font-mono)",
                             color: "var(--muted)",
                             whiteSpace: "pre-wrap",
                             wordBreak: "break-all",
@@ -2020,7 +2020,7 @@ export function ProjectsView({
                           background: "rgba(59, 130, 246, 0.12)",
                           color: "var(--accent)",
                           border: "1px solid rgba(59, 130, 246, 0.25)",
-                          fontFamily: "ui-monospace, monospace",
+                          fontFamily: "var(--font-mono)",
                           wordBreak: "break-all",
                         }}
                       >
@@ -2073,7 +2073,7 @@ export function ProjectsView({
                       style={{
                         fontSize: "0.8rem",
                         color: "var(--muted)",
-                        fontFamily: "ui-monospace, monospace",
+                        fontFamily: "var(--font-mono)",
                         display: "flex",
                         alignItems: "center",
                         gap: "0.4rem",
@@ -2284,7 +2284,7 @@ export function ProjectsView({
                     borderRadius: "8px",
                     color: "var(--text)",
                     fontSize: "0.85rem",
-                    fontFamily: "ui-monospace, monospace",
+                    fontFamily: "var(--font-mono)",
                     boxSizing: "border-box",
                   }}
                   autoFocus
@@ -2382,7 +2382,7 @@ export function ProjectsView({
                     borderRadius: "8px",
                     color: "var(--text)",
                     fontSize: "0.85rem",
-                    fontFamily: "ui-monospace, monospace",
+                    fontFamily: "var(--font-mono)",
                     boxSizing: "border-box",
                     resize: "vertical",
                   }}
@@ -2411,16 +2411,16 @@ export function ProjectsView({
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "minmax(90px, 110px) minmax(0, 1fr)", gap: "0.35rem", minWidth: 0, maxWidth: "100%" }}>
                     <span style={{ color: "var(--muted)", flexShrink: 0 }}>Git Host:</span>
-                    <span className="break-url" style={{ color: "var(--accent)", fontFamily: "monospace", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.gitHost}</span>
+                    <span className="break-url" style={{ color: "var(--accent)", fontFamily: "var(--font-mono)", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.gitHost}</span>
 
                     <span style={{ color: "var(--muted)", flexShrink: 0 }}>Repository Path:</span>
-                    <span className="break-url" style={{ color: "var(--text)", fontFamily: "monospace", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.repositoryPath}</span>
+                    <span className="break-url" style={{ color: "var(--text)", fontFamily: "var(--font-mono)", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.repositoryPath}</span>
 
                     <span style={{ color: "var(--muted)", flexShrink: 0 }}>Namespace:</span>
                     <span className="break-url" style={{ color: "var(--text)", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.namespace || "(root)"}</span>
 
                     <span style={{ color: "var(--muted)", flexShrink: 0 }}>Identity Key:</span>
-                    <span className="break-url" style={{ color: "var(--muted)", fontFamily: "monospace", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.identityKey}</span>
+                    <span className="break-url" style={{ color: "var(--muted)", fontFamily: "var(--font-mono)", wordBreak: "break-all", overflowWrap: "anywhere", minWidth: 0 }}>{parsedModalRepo.identityKey}</span>
                   </div>
                 </div>
               )}

@@ -260,7 +260,7 @@ export function ProjectIndexTab({ projectId, userRole, repositoryUrl }: ProjectI
                       {h.status}
                     </td>
                     <td>{h.ref ?? "—"}</td>
-                    <td style={{ fontFamily: "monospace" }}>{h.commitSha?.slice(0, 8) ?? "—"}</td>
+                    <td style={{ fontFamily: "var(--font-mono)" }}>{h.commitSha?.slice(0, 8) ?? "—"}</td>
                     <td>{h.stats?.indexedFilesCount ?? "—"}</td>
                     <td>{h.stats?.totalSymbols ?? "—"}</td>
                     <td>{h.stats?.reusedFilesCount ?? "—"}</td>
@@ -306,7 +306,7 @@ export function ProjectIndexTab({ projectId, userRole, repositoryUrl }: ProjectI
             {index.topImportedFiles.length === 0 ? (
               <p style={{ color: "var(--muted)" }}>No internal imports resolved.</p>
             ) : (
-              <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem", fontFamily: "monospace", fontSize: "0.8rem" }}>
+              <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem", fontFamily: "var(--font-mono)", fontSize: "0.8rem" }}>
                 {index.topImportedFiles.map((f) => (
                   <li key={f.file}>{f.file} <span style={{ color: "var(--muted)" }}>· {f.importedByCount} importers</span></li>
                 ))}
@@ -317,7 +317,7 @@ export function ProjectIndexTab({ projectId, userRole, repositoryUrl }: ProjectI
           {index.workspaces.length > 0 && (
             <div className="card">
               <strong>Workspace packages ({index.workspaces.length})</strong>
-              <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem", fontFamily: "monospace", fontSize: "0.8rem" }}>
+              <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem", fontFamily: "var(--font-mono)", fontSize: "0.8rem" }}>
                 {index.workspaces.map((w) => (
                   <li key={w.rootPath}>{w.name} <span style={{ color: "var(--muted)" }}>· {w.rootPath}</span></li>
                 ))}
