@@ -69,6 +69,7 @@ export interface Issue {
   readonly location: CodeLocation;
   readonly references: readonly IssueReference[];
   readonly category: IssueCategory;
+  readonly sourceCategories?: readonly IssueCategory[];
 
   /** Which agent produced it (provenance for the trust pipeline & telemetry). */
   readonly producedBy: AgentId;

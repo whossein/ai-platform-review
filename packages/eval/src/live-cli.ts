@@ -1,4 +1,5 @@
-import { writeFileSync } from "fs";
+import { createHash } from "crypto";
+import { readFileSync, writeFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { mkdirSync } from "fs";
 import { providersFromEnv } from "@ai-review/llm";
@@ -7,6 +8,7 @@ import { evaluateCase } from "./metrics.js";
 import { issueToCandidate } from "./convert.js";
 import { loadDataset, SYNTHETIC_V2_PATH } from "./dataset.js";
 import { aggregateCounts, formatAggregate, pct } from "./summary.js";
+import { findingDiagnostics } from "./finding-diagnostics.js";
 import type { BenchmarkCase } from "./types.js";
 
 export interface LiveArgs {
@@ -14,6 +16,7 @@ export interface LiveArgs {
   dataset?: string;
   /** Milliseconds to wait between cases (not after the last). Default 0. */
   paceMs: number;
+  maxCostUsd?: number;
 }
 
 export interface RunValidity {
@@ -49,6 +52,10 @@ export function parseArgs(argv: readonly string[]): LiveArgs {
       if (!v) throw new Error(`${a} requires a path`);
       if (a === "--output") out.output = v;
       else out.dataset = v;
+    } else if (a === "--max-cost-usd" || a?.startsWith("--max-cost-usd=")) {
+      const raw = a === "--max-cost-usd" ? argv[++i] : a.slice(15);
+      if (!raw?.trim() || !Number.isFinite(Number(raw)) || Number(raw) <= 0) throw new Error("--max-cost-usd requires a positive amount");
+      out.maxCostUsd = Number(raw);
     } else if (a === "--pace-ms") out.paceMs = parsePace(argv[++i]);
     else if (a?.startsWith("--pace-ms=")) out.paceMs = parsePace(a.slice(10));
     else if (a?.startsWith("--output=")) out.output = a.slice(9);
@@ -96,9 +103,14 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
     );
     return;
   }
+  if (!args.maxCostUsd || !Number.isFinite(args.maxCostUsd) || args.maxCostUsd <= 0) {
+    throw new Error("Live evaluation requires --max-cost-usd");
+  }
   const redact = makeRedactor(env);
   const datasetPath = args.dataset ? resolve(args.dataset) : SYNTHETIC_V2_PATH;
   const cases = loadDataset(datasetPath);
+  if (!cases.length) throw new Error("Dataset is empty");
+  const fingerprint = createHash("sha256").update(readFileSync(datasetPath)).digest("hex");
   console.log(`\nLive evaluation — ${cases.length} cases from ${datasetPath}`);
   console.log(`Providers (priority order): ${providers.map((p) => p.id).join(", ")}\n`);
 
@@ -111,6 +123,7 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
 
   for (const [idx, c] of (cases as BenchmarkCase[]).entries()) {
     if (idx > 0 && args.paceMs > 0) await sleep(args.paceMs);
+    const started = Date.now();
     let result;
     try {
       result = await runReview({
@@ -118,6 +131,7 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
         files: c.inputFiles.map((f) => ({ path: f.path, text: f.content })),
         reviewId: `eval.${c.id}`,
         env,
+        budget: { tokenBudget: 2_000_000, dollarBudget: args.maxCostUsd / cases.length, executionBudgetMs: 600_000 },
       });
     } catch (err) {
       const message = redact(err instanceof Error ? err.message : String(err));
@@ -173,6 +187,8 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
         producedBy: f.producedBy,
       })),
       counts: report.counts,
+      ...findingDiagnostics(delivered, c.expectedFindings),
+      durationMs: Date.now() - started,
       promptTokens: result.metrics.totalPromptTokens,
       completionTokens: result.metrics.totalCompletionTokens,
       costUsd: cost,
@@ -202,6 +218,9 @@ export async function runLiveEvaluation(args: LiveArgs = { paceMs: 0 }): Promise
         {
           generatedAt: new Date().toISOString(),
           dataset: datasetPath,
+          datasetSha256: fingerprint,
+          maxCostUsd: args.maxCostUsd,
+          llmDedup: env.AI_REVIEW_LLM_DEDUP === "1",
           providers: providers.map((p) => p.id),
           valid: validity.valid,
           agentErrorCount: validity.agentErrorCount,

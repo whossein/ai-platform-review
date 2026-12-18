@@ -57,6 +57,7 @@ export interface BenchmarkCase {
 }
 
 export interface CandidateFinding {
+  readonly sourceCategories?: readonly IssueCategory[];
   id: string;
   title: string;
   description: string;

@@ -2011,8 +2011,7 @@ export function ReviewView({
                 </>
               ) : (
                 <>
-                  <strong>⚠️ {result.errors!.length} AI specialist(s) failed</strong>, so
-                  the result may be incomplete:
+                  <strong>⚠️ {result.errors!.length} AI review warning(s)</strong>
                 </>
               )}
               {(result.errors?.length ?? 0) > 0 && (
