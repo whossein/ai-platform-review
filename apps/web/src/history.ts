@@ -43,7 +43,7 @@ export function saveReviewToHistory(
 
     // Keep only the last MAX_HISTORY items
     if (existing.length > MAX_HISTORY) {
-      existing.length = MAX_HISTORY;
+      for (const row of existing.splice(MAX_HISTORY)) removeDraft(storage, row);
     }
 
     storage.setItem(STORAGE_KEY, JSON.stringify(existing));
@@ -56,7 +56,7 @@ export function saveReviewToHistory(
     try {
       const existing = getHistory(storage);
       if (existing.length > 5) {
-        existing.length = 5; // drop down to 5 most recent
+        for (const row of existing.splice(5)) removeDraft(storage, row); // drop down to 5 most recent
         existing.unshift({
           id: Math.random().toString(36).substring(2, 9),
           timestamp: Date.now(),
@@ -83,13 +83,19 @@ export function getHistory(storage: AccountStorage): HistoryRecord[] {
   }
 }
 
+function removeDraft(storage: AccountStorage, row: HistoryRecord) {
+  if (row.result.draftId) storage.removeItem("rv_comments:" + row.result.draftId);
+}
+
 export function clearHistory(storage: AccountStorage): void {
+  for (const row of getHistory(storage)) removeDraft(storage, row);
   storage.removeItem(STORAGE_KEY);
 }
 
 export function deleteHistoryItem(storage: AccountStorage, id: string): void {
   try {
     const existing = getHistory(storage);
+    for (const row of existing) if (row.id === id) removeDraft(storage, row);
     const filtered = existing.filter((r) => r.id !== id);
     storage.setItem(STORAGE_KEY, JSON.stringify(filtered));
   } catch (e) {

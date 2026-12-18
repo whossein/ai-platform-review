@@ -40,6 +40,8 @@ export interface ReviewIssue {
 }
 
 export interface ReviewResponse {
+  readonly draftId?: string;
+  readonly reviewDigest?: string;
   readonly markdown: string;
   readonly json: unknown;
   readonly accepted: number;
@@ -175,7 +177,7 @@ export async function requestReview(
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `review failed (${res.status})`);
   }
-  return (await res.json()) as ReviewResponse;
+  return { ...await res.json(), draftId: crypto.getRandomValues(new Uint32Array(4)).join("-") };
 }
 
 export async function checkHealth(): Promise<boolean> {
@@ -190,18 +192,21 @@ export async function checkHealth(): Promise<boolean> {
 export async function requestPublish(
   diff: string,
   issues: readonly ReviewIssue[],
+  reviewDigest: string,
   env?: Record<string, string>,
-): Promise<unknown> {
+): Promise<import("./comment-drafts.js").Outcome> {
   const res = await authFetch("/api/publish", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ diff, issues, ...(env ? { env } : {}) }),
+    body: JSON.stringify({ diff, issues, reviewDigest, ...(env ? { env } : {}) }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `publish failed (${res.status})`);
   }
-  return await res.json();
+  const body = await res.json();
+  if (!body.success || !body.result) throw new Error(body.error ?? "Publication unconfirmed");
+  return body.result;
 }
 
 export async function requestApplyLocal(
@@ -251,6 +256,7 @@ export interface AiCodeSuggestion {
 
 export async function requestCodeContext(
   diff: string,
+  reviewDigest: string,
   items: readonly { file: string; line?: number | undefined }[],
   env?: Record<string, string>,
 ): Promise<{
@@ -262,7 +268,7 @@ export async function requestCodeContext(
     snippets: Record<string, CodeSnippet>;
     errors?: Record<string, string>;
     links?: Record<string, string>;
-  }>("/api/code-context", { diff, items, ...(env ? { env } : {}) });
+  }>("/api/code-context", { diff, reviewDigest, items, ...(env ? { env } : {}) });
   return { snippets: r.snippets, errors: r.errors ?? {}, links: r.links ?? {} };
 }
 

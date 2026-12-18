@@ -22,6 +22,7 @@ import type {
   PipelineStatus,
   PlatformError,
 } from "@ai-review/core";
+import { listPages } from "./pagination.js";
 import type { HttpClient, HttpRequest } from "./http.js";
 import { trimTrailingSlashes } from "@ai-review/shared";
 
@@ -130,6 +131,7 @@ export class GitLabProvider implements GitProvider {
         ref,
         title: String(mr["title"] ?? ""),
         description: String(mr["description"] ?? ""),
+        ...(typeof mr["sha"] === "string" ? { headSha: mr["sha"] } : {}),
         sourceBranch: String(mr["source_branch"] ?? ""),
         targetBranch: String(mr["target_branch"] ?? ""),
         author: String(
@@ -169,12 +171,9 @@ export class GitLabProvider implements GitProvider {
   async listDiscussions(
     ref: ChangeRequestRef,
   ): AsyncResult<readonly Discussion[]> {
-    // per_page=100 (GitLab's max) so a normal-sized MR's discussions come back
-    // in one call — callers that dedupe against this list (the Publisher)
-    // would otherwise silently miss earlier comments past the default ~20.
-    const res = await this.call(
-      "GET",
+    const res = await listPages(
       `${this.mrPath(ref)}/discussions?per_page=100`,
+      (url) => this.call("GET", url),
     );
     if (!res.ok) return res;
     const raw = Array.isArray(res.value)

@@ -105,7 +105,7 @@ export async function resolveDiffInput(
     try {
       const crRes = await provider.getChangeRequest(effectiveRef);
       if (crRes.ok) {
-        metadataHeader = `# Merge Request Metadata:\n# Project: ${effectiveRef.projectId}\n# Source Branch: ${crRes.value.sourceBranch}\n# Target Branch: ${crRes.value.targetBranch}\n# MR Title: ${crRes.value.title}\n\n`;
+        metadataHeader = `# Merge Request Metadata:\n# Project: ${effectiveRef.projectId}\n# Source Branch: ${crRes.value.sourceBranch}\n# Target Branch: ${crRes.value.targetBranch}\n# Head SHA: ${crRes.value.headSha ?? ""}\n# MR Title: ${crRes.value.title}\n\n`;
       }
     } catch {
       // ignore metadata error
@@ -151,7 +151,7 @@ export async function resolveDiffInput(
       });
       if (apiRes.ok) {
         const prData = (await apiRes.json()) as any;
-        metadataHeader = `# Pull Request Metadata:\n# Source Branch: ${prData.head?.ref || ""}\n# Target Branch: ${prData.base?.ref || ""}\n# PR Title: ${prData.title || ""}\n\n`;
+        metadataHeader = `# Pull Request Metadata:\n# Source Branch: ${prData.head?.ref || ""}\n# Target Branch: ${prData.base?.ref || ""}\n# Head SHA: ${prData.head?.sha || ""}\n# PR Title: ${prData.title || ""}\n\n`;
       }
     } catch {
       // ignore metadata error

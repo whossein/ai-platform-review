@@ -904,3 +904,18 @@ input[type="text"],
     transform: rotate(360deg);
   }
 }
+
+.comment-controls > fieldset:first-of-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem;
+  align-items: end;
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.comment-controls > fieldset:first-of-type label { display: grid; gap: .35rem; max-width: 100%; font-size: .85rem; }
+.comment-controls select { min-width: 0; max-width: min(100%, 20rem); }
+.comment-controls > fieldset:first-of-type button { padding: .55rem .8rem; font-size: .82rem; }

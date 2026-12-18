@@ -17,6 +17,7 @@ import type {
   PipelineStatus,
   PlatformError,
 } from "@ai-review/core";
+import { listPages } from "./pagination.js";
 import type { HttpClient, HttpRequest } from "./http.js";
 import { trimTrailingSlashes } from "@ai-review/shared";
 
@@ -153,14 +154,18 @@ export class GitHubProvider implements GitProvider {
   async listDiscussions(
     ref: ChangeRequestRef,
   ): AsyncResult<readonly Discussion[]> {
-    const res = await this.call("GET", `${this.prPath(ref)}/comments?per_page=100`);
+    const res = await listPages(`${this.prPath(ref)}/comments?per_page=100`, (url) => this.call("GET", url));
     if (!res.ok) return res;
     const raw = Array.isArray(res.value)
       ? (res.value as Record<string, any>[])
       : [];
+    // Plain fallback comments live on the issue endpoint.
+    const plain = await listPages(`${this.api}/repos/${ref.projectId}/issues/${encodeURIComponent(ref.id)}/comments?per_page=100`, (url) => this.call("GET", url));
+    if (!plain.ok) return plain;
+    const plainRaw = Array.isArray(plain.value) ? plain.value as Record<string, unknown>[] : [];
     return {
       ok: true,
-      value: raw.map((c) => ({
+      value: [...raw.map((c) => ({
         id: String(c["id"] ?? ""),
         // The REST API does not expose thread resolution.
         resolved: false,
@@ -175,7 +180,11 @@ export class GitHubProvider implements GitProvider {
               },
             }
           : {}),
-      })),
+      })), ...plainRaw.map((c) => ({
+        id: String(c["id"] ?? ""),
+        resolved: false,
+        body: String(c["body"] ?? ""),
+      }))],
     };
   }
 

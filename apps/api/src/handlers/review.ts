@@ -11,7 +11,7 @@
  */
 
 import { runReview } from "@ai-review/orchestrator";
-import { resolveDiffInput, parseDiffToFiles } from "@ai-review/git";
+import { resolveDiffInput, parseDiffToFiles, parseChangeRequestUrl, reviewDigest } from "@ai-review/git";
 import { providersFromEnv } from "@ai-review/llm";
 import { buildEffectiveEnv } from "./client-env.js";
 import { enforceableSuppressions } from "./projects.js";
@@ -54,6 +54,7 @@ export interface ReviewRequest {
 }
 
 export interface ReviewResponse {
+  reviewDigest?: string;
   markdown: string;
   json: any;
   accepted: number;
@@ -138,6 +139,7 @@ export async function reviewHandler(
   );
 
   return {
+    ...(parseChangeRequestUrl(diff) ? { reviewDigest: reviewDigest(rawDiff) } : {}),
     markdown: result.markdown,
     json: JSON.parse(result.json),
     accepted: result.accepted,

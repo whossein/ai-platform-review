@@ -6,11 +6,12 @@
  */
 
 import { buildEffectiveEnv } from "./client-env.js";
-import { publishReview } from "@ai-review/git";
+import { publishReview, resolveDiffInput, reviewDigest, parseChangeRequestUrl } from "@ai-review/git";
 
 export interface PublishRequest {
   readonly diff: string; // MR/PR URL
   readonly issues: readonly any[];
+  readonly reviewDigest: string;
   readonly env?: Record<string, string>;
   readonly options?: {
     approveWhenClean?: boolean;
@@ -37,6 +38,20 @@ export async function publishHandler(
   }
 
   const mergedEnv = buildEffectiveEnv(process.env, env, { targetUrl: diff });
+  const ref = parseChangeRequestUrl(diff);
+  if (!ref || ref.id === "latest") {
+    throw new Error("Publishing requires a specific merge or pull request URL");
+  }
+  if (!issues.length || !issues.some((issue) => issue?.accepted)) {
+    throw new Error("Select at least one accepted issue to publish");
+  }
+  if (!request.reviewDigest || typeof request.reviewDigest !== "string") {
+    throw new Error("A review digest is required. Run the review again before publishing.");
+  }
+  const currentDiff = await resolveDiffInput(diff, mergedEnv);
+  if (reviewDigest(currentDiff) !== request.reviewDigest) {
+    throw new Error("The merge or pull request changed since review. Run the review again before publishing.");
+  }
   const result = await publishReview({
     diffUrl: diff,
     issues,

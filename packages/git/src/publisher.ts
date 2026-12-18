@@ -11,6 +11,7 @@
  * (GitLab today, GitHub/Azure/Bitbucket later) without change.
  */
 
+import { createHash } from "node:crypto";
 import type {
   AdjudicatedIssue,
   AsyncResult,
@@ -33,16 +34,14 @@ const SEVERITY_EMOJI: Record<Severity, string> = {
 
 const BLOCKING: ReadonlySet<Severity> = new Set<Severity>(["high", "critical"]);
 
-// Invisible marker embedded in every issue comment we post. Lets a later run
-// recognize "we already commented here" without depending on exact wording
-// (the LLM's phrasing isn't stable across reruns, but file+line mostly is).
+// Legacy marker retained for identifying review comments.
 const BOT_MARKER = "<!-- ai-review:issue-comment -->";
 
-function locationKey(location: {
-  readonly file: string;
-  readonly line?: number;
-}): string {
-  return `${location.file}|${location.line ?? ""}`;
+function issueMarker(issue: AdjudicatedIssue): string {
+  const key = createHash("sha256")
+    .update(JSON.stringify([issue.location.file, issue.location.line ?? null, issue.category, issue.title, issue.description]))
+    .digest("hex");
+  return `<!-- ai-review:issue:${key} -->`;
 }
 
 export interface PublishOptions {
@@ -65,8 +64,11 @@ export interface PublishResult {
     readonly issueId: string;
     readonly message: string;
   }[];
-  /** Issues skipped because a bot comment already exists at that file/line. */
+  /** Number of findings whose identity was already published. */
   readonly skipped: number;
+  readonly publishedIds: readonly string[];
+  readonly skippedIds: readonly string[];
+  readonly summaryError?: string;
 }
 
 /** Renders a single issue as a GitLab-flavored Markdown comment body. */
@@ -84,6 +86,7 @@ export function renderIssueComment(issue: AdjudicatedIssue): string {
     "",
     `<sub>${issue.category} · confidence ${(issue.confidence * 100).toFixed(0)}%</sub>`,
     BOT_MARKER,
+    issueMarker(issue),
   );
   return lines.join("\n");
 }
@@ -122,22 +125,24 @@ export class ReviewPublisher {
     const accepted = issues.filter((i) => i.accepted);
     let published = 0;
     let skipped = 0;
+    const publishedIds: string[] = [];
+    const skippedIds: string[] = [];
     const failed: { issueId: string; message: string }[] = [];
 
-    // Dedup: don't re-post a comment where we already left one. Best-effort —
+    // Dedup by finding identity, including plain fallback comments. Best-effort —
     // if listing existing discussions fails (permissions, transient error), we
     // fall back to publishing everything rather than losing the review.
     const existingRes = await this.provider.listDiscussions(ref);
     const alreadyCommented = new Set<string>();
     if (existingRes.ok) {
       for (const d of existingRes.value) {
-        if (d.location && d.body.includes(BOT_MARKER)) {
-          alreadyCommented.add(locationKey(d.location));
+        for (const marker of d.body.match(/<!-- ai-review:issue:[a-f0-9]{64} -->/g) ?? []) {
+          alreadyCommented.add(marker);
         }
       }
     }
 
-    if (!opts.summaryOnly) {
+    if (!opts.summaryOnly && !opts.dryRun) {
       for (const issue of accepted) {
         const location = issue.location.file
           ? {
@@ -148,51 +153,52 @@ export class ReviewPublisher {
             }
           : undefined;
 
-        if (location && alreadyCommented.has(locationKey(location))) {
+        if (alreadyCommented.has(issueMarker(issue))) {
           skipped++;
+          skippedIds.push(issue.id);
           continue;
         }
 
-        const res = await this.provider.createDiscussion(
-          ref,
-          renderIssueComment(issue),
-          location,
-        );
-        // One bad finding (e.g. a line position GitLab rejects) must not sink
-        // every other, already-valid discussion in the batch — keep going and
-        // report the failure instead of aborting the whole publish.
-        if (!res.ok) {
-          failed.push({ issueId: issue.id, message: res.error.message });
-          continue;
+        try {
+          const res = await this.provider.createDiscussion(ref, renderIssueComment(issue), location);
+          if (!res.ok) {
+            failed.push({ issueId: issue.id, message: res.error.message });
+            continue;
+          }
+          published++;
+          publishedIds.push(issue.id);
+          alreadyCommented.add(issueMarker(issue));
+        } catch (error) {
+          failed.push({ issueId: issue.id, message: error instanceof Error ? error.message : String(error) });
         }
-        published++;
-        // Guard against the same location appearing twice within THIS run's
-        // own accepted list (e.g. the Critic missed a dedup) posting twice.
-        if (location) alreadyCommented.add(locationKey(location));
       }
     }
 
-    // Always post a summary discussion.
-    const summaryRes = await this.provider.createDiscussion(
-      ref,
-      renderSummaryComment(accepted),
-    );
-    if (!summaryRes.ok) return summaryRes;
+    let summaryError: string | undefined;
+    if (!opts.dryRun && (published > 0 || (opts.summaryOnly && accepted.length > 0))) {
+      try {
+        const delivered = opts.summaryOnly ? accepted : accepted.filter(i => publishedIds.includes(i.id));
+        const summaryRes = await this.provider.createDiscussion(ref, renderSummaryComment(delivered));
+        if (!summaryRes.ok) summaryError = summaryRes.error.message;
+      } catch (error) {
+        summaryError = error instanceof Error ? error.message : String(error);
+      }
+    }
 
     const blockingCount = accepted.filter((i) =>
       BLOCKING.has(i.severity),
     ).length;
     let approved = false;
     const shouldApprove = (opts.approveWhenClean ?? opts.approveIfClean) ?? false;
-    if (shouldApprove && blockingCount === 0 && !opts.dryRun) {
+    if (shouldApprove && blockingCount === 0 && failed.length === 0 && !summaryError && !opts.dryRun) {
       const approveRes = await this.provider.approve(ref);
-      if (!approveRes.ok) return approveRes;
-      approved = true;
+      if (!approveRes.ok) summaryError = approveRes.error.message;
+      approved = approveRes.ok;
     }
 
     return {
       ok: true,
-      value: { published, approved, blockingCount, failed, skipped },
+      value: { published, approved, blockingCount, failed, skipped, publishedIds, skippedIds, ...(summaryError ? { summaryError } : {}) },
     };
   }
 }

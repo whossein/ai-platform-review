@@ -23,6 +23,7 @@ export interface ChangeRequest {
   readonly ref: ChangeRequestRef;
   readonly title: string;
   readonly description: string;
+  readonly headSha?: string;
   readonly sourceBranch: string;
   readonly targetBranch: string;
   readonly author: string;
