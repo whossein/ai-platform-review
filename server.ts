@@ -990,7 +990,10 @@ async function startServer() {
     if (reviews.active >= maxActive) {
       reviews.busy++;
       res.set("Retry-After", "5");
-      return res.status(429).json({ code: "REVIEW_BUSY", error: "Review capacity reached. Please retry." });
+      const diff = req.body?.diff;
+      const queueEligible = typeof diff === "string" && /^https?:\/\//i.test(diff) &&
+        Boolean(await queueTarget(getUser(req), diff).catch(() => undefined));
+      return res.status(429).json({ code: "REVIEW_BUSY", queueEligible, error: "Review capacity reached. Please retry." });
     }
     try {
       res.json(await runAuthorizedReview(req.body,getUser(req)));
@@ -1235,7 +1238,7 @@ async function startServer() {
   app.get("/api/review-jobs",requireAuth,async(req,res)=>{
     try {
       const list=await jobs.list(getUser(req).id);
-      res.set("Cache-Control","no-store").json({jobs:list.reverse().map(publicJob)});
+      res.set("Cache-Control","no-store").json({jobs:list.reverse().map(publicJob), health:jobs.health()});
     } catch { res.sendStatus(503); }
   });
   app.post("/api/review-jobs",requireAuth,async(req,res)=>{
@@ -1245,9 +1248,14 @@ async function startServer() {
     try {
       const project=await queueTarget(user,mrUrl);
       if(!project) return res.sendStatus(403);
-      const job=await jobs.enqueue({userId:user.id,projectId:project.id,mrUrl});
+      const job=await jobs.enqueue({userId:user.id,projectId:project.id,mrUrl,
+        ...(typeof req.body?.idempotencyKey === "string" && req.body.idempotencyKey.length <= 128
+          ? {idempotencyKey: req.body.idempotencyKey} : {})});
       res.status(202).json({job:publicJob(job)});
-    } catch(error) { res.sendStatus(error instanceof QueueFullError ? 429 : 503); }
+    } catch(error) {
+      if (error instanceof QueueFullError) res.set("Retry-After", "5");
+      res.sendStatus(error instanceof QueueFullError ? 429 : 503);
+    }
   });
   app.delete("/api/review-jobs/:id",requireAuth,async(req,res)=>{
     try {
@@ -1275,7 +1283,10 @@ async function startServer() {
       if((await queueTarget(user,parsed.mergeRequestUrl))?.id!==id) return res.sendStatus(403);
       const job=await jobs.enqueue({userId:actor,projectId:id,mrUrl:parsed.mergeRequestUrl,idempotencyKey:parsed.idempotencyKey});
       res.status(202).json({id:job.id});
-    } catch(error) { res.sendStatus(error instanceof QueueFullError ? 429 : 503); }
+    } catch(error) {
+      if (error instanceof QueueFullError) res.set("Retry-After", "5");
+      res.sendStatus(error instanceof QueueFullError ? 429 : 503);
+    }
   });
 
   app.post("/api/test-provider", requireAuth, async (req, res) => {

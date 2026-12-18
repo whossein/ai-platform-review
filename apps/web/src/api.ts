@@ -162,6 +162,10 @@ export async function requestEstimate(
   return (await res.json()) as EstimateResponse;
 }
 
+export class ReviewCapacityError extends Error {
+  constructor(public readonly queueEligible: boolean) { super("Review capacity reached. Please retry or queue an eligible review."); }
+}
+
 export async function requestReview(
   diff: string,
   threshold?: number,
@@ -195,7 +199,8 @@ export async function requestReview(
 
   const res = await authFetch("/api/review", reqInit);
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; queueEligible?: boolean };
+    if (res.status === 429 && body.code === "REVIEW_BUSY") throw new ReviewCapacityError(body.queueEligible === true);
     throw new Error(body.error ?? `review failed (${res.status})`);
   }
   return { ...await res.json(), draftId: crypto.getRandomValues(new Uint32Array(4)).join("-") };

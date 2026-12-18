@@ -66,6 +66,35 @@ try {
     await page.reload();
     await queue.waitFor();
     console.log("PASS direct navigation and reload");
+
+    // Simulate transient read failures only. Polling must never resubmit a review.
+    let reads = 0;
+    let retryAt = 0;
+    const url = "https://example.test/team/app/-/merge_requests/8";
+    await page.route("**/api/review-jobs", async route => {
+      if (route.request().method() !== "GET") throw new Error("Unexpected queue mutation");
+      reads++;
+      if (reads === 2) return route.abort();
+      if (reads === 3) return route.fulfill({ status: 503 });
+      if (reads === 4) {
+        retryAt = Date.now() + 5000;
+        return route.fulfill({ status: 429, headers: { "Retry-After": "5" } });
+      }
+      if (reads > 5) return route.fulfill({ status: 403 });
+      if (reads === 5 && Date.now() < retryAt) throw new Error("Retry-After ignored");
+      return route.fulfill({ json: { jobs: [{ id: "one", mrUrl: url,
+        createdAt: new Date().toISOString(), status: reads === 5 ? "completed" : "running" }] } });
+    });
+    await button("Refresh").click();
+    await page.getByText(url).waitFor();
+    await page.locator(".rq-error").waitFor();
+    if (!await page.getByText(url).isVisible()) throw new Error("Lost last known queue state");
+    await page.getByText("Completed", { exact: true }).waitFor({ timeout: 25000 });
+    await button("Refresh").click();
+    await page.locator(".rq-error").waitFor();
+    await page.waitForTimeout(3300);
+    if (reads !== 6) throw new Error("Unexpected polling after access denial");
+    console.log("PASS queue recovery and access denial");
   } finally {
     if (errors.length) throw new Error(errors.join("\n"));
   }

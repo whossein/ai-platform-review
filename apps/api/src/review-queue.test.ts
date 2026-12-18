@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm, mkdir, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ReviewQueue, QueueFullError } from "./review-queue.js";
@@ -70,6 +70,27 @@ describe("ReviewQueue", () => {
       await until(async () => (await q.get("a"))?.status === "failed");
       expect(await readFile(file, "utf8")).not.toContain("secret");
     } finally { await q.close(); await rm(dir, { recursive: true, force: true }); }
+  });
+  it("retries saving a completed result without running the worker again", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "queue-"));
+    const live = path.join(dir, "live");
+    await mkdir(live);
+    const q = await ReviewQueue.open({ file: path.join(live, "jobs.json") });
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    try {
+      const job = await q.enqueue(input("retry"));
+      await q.start(async () => { calls++; await gate; });
+      await until(async () => (await q.get(job.id))?.status === "running");
+      await rename(live, live + "-off");
+      release();
+      await until(async () => q.health().persistenceRetrying);
+      await rename(live + "-off", live);
+      await until(async () => (await q.get(job.id))?.status === "succeeded");
+      expect(calls).toBe(1);
+      expect(q.health().persistenceRetrying).toBe(false);
+    } finally { release(); await q.close(); await rm(dir, { recursive: true, force: true }); }
   });
   it("rejects credentials and non-MR URLs", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "queue-"));

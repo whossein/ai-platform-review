@@ -16,6 +16,8 @@
 
 Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups. [Setup and recovery](docs/team-pilot.md)
 
+The queue keeps the last known status and retries temporary failures. If direct review is busy, eligible registered changes can be queued with server settings.
+
 Open a saved report from the queue or project history without running the model again. Members can inspect findings, evidence, coverage and the change digest. Reviewers can mark each finding useful or dismissed. Each project keeps its latest 100 review records. Deleting a project deletes its reports.
 
 Review results and queued jobs show execution status, limitations and specialist coverage. Older reviews without execution details show coverage as unknown.
@@ -187,6 +189,8 @@ main.cjs             Electron main process
 ### اجرای آزمایشی برای تیم
 
 بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری. [راهنمای راه‌اندازی و بازیابی](docs/team-pilot.md)
+
+اگه ارتباط موقتاً قطع بشه، صف آخرین وضعیت رو نگه می‌داره و دوباره تلاش می‌کنه. وقتی ظرفیت پره، می‌تونی درخواست‌های مجاز رو با تنظیمات سرور به صف بفرستی.
 
 از صف یا تاریخچه‌ی پروژه گزارش رو باز کن. مدل دوباره اجرا نمی‌شه. اعضا یافته‌ها، شواهد، پوشش و اثر انگشت تغییر رو می‌بینن. بازبین می‌تونه هر مورد رو مفید یا ردشده علامت بزنه. فقط ۱۰۰ بررسی آخر هر پروژه می‌مونه. با حذف پروژه گزارش‌هاش هم پاک می‌شن.
 

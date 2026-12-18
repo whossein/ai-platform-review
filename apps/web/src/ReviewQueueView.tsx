@@ -1,6 +1,6 @@
 import { SavedReport } from "./SavedReport.js";
 import { executionLabel, ReviewExecutionDetails } from "./ReviewExecution.js";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ListTodo, RefreshCw, X } from "lucide-react";
 import { authFetch } from "./api.js";
 import { canCancelJob, type ReviewJob } from "./review-queue.js";
@@ -39,21 +39,44 @@ export function ReviewQueueView() {
     if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : String(res.status));
     return body;
   }, []);
+  const failures = useRef(0);
+  const [retryMs, setRetryMs] = useState<number | null>(null);
+  const [healthWarning, setHealthWarning] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
-    setError("");
     try {
-      const body = await request("/api/review-jobs");
+      const res = await authFetch("/api/review-jobs");
+      if (!res.ok) {
+        const error = new Error(String(res.status)) as Error & { permanent?: boolean; delay?: number };
+        error.permanent = res.status === 401 || res.status === 403 || (res.status < 500 && res.status !== 429);
+        const retry = res.headers.get("Retry-After");
+        if (retry) {
+          const seconds = Number(retry);
+          const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retry) - Date.now();
+          if (Number.isFinite(ms)) error.delay = Math.max(0, ms);
+        }
+        throw error;
+      }
+      const body = await res.json();
       setJobs(Array.isArray(body.jobs) ? body.jobs : []);
-    } catch (e) { setError(e instanceof Error ? e.message : ""); }
-    finally { setLoading(false); }
-  }, [request]);
+      setHealthWarning(body.health?.persistenceRetrying === true);
+      failures.current = 0;
+      setRetryMs(null);
+      setError("");
+    } catch (e) {
+      const err = e as Error & { permanent?: boolean; delay?: number };
+      setError(err.message || "Connection failed");
+      failures.current++;
+      setRetryMs(err.permanent ? null : Math.max(err.delay ?? 0, Math.min(30000, 1000 * 2 ** Math.min(failures.current - 1, 5))));
+    } finally { setLoading(false); }
+  }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (busy || loading || error || !jobs.some(job => ["queued","running"].includes(job.status))) return;
-    const timer = window.setTimeout(() => void load(), 3000);
+    if (busy || loading || (failures.current > 0 && retryMs === null)) return;
+    if (retryMs === null && !jobs.some(job => ["queued","running"].includes(job.status))) return;
+    const timer = window.setTimeout(() => void load(), retryMs ?? 3000);
     return () => window.clearTimeout(timer);
-  }, [jobs, load, loading, busy, error]);
+  }, [jobs, load, loading, busy, error, retryMs]);
   const mutate = async (path: string, init: RequestInit) => {
     setBusy(true);
     setError("");
@@ -78,10 +101,11 @@ export function ReviewQueueView() {
         <div className="rq-form"><input id="rq-url" type="url" dir="ltr" value={url} onChange={e => setUrl(e.target.value)} placeholder={t.placeholder} required />
           <button className="rq-button rq-primary" disabled={busy || !url.trim()}>{busy ? t.submitting : t.submit}</button></div>
       </form>
+      {healthWarning && <p role="status">{language === "fa" ? "ذخیره صف با مشکل روبه‌رو شده؛ تلاش دوباره انجام می‌شود." : "Queue storage is unavailable. Retrying automatically."}</p>}
       {error && <div role="alert" className="rq-error">{t.error} {error}</div>}
       <div className="rq-panel">
         <div className="rq-heading"><h2>{t.jobs}</h2><button className="rq-button" disabled={loading || busy} onClick={() => void load()}><RefreshCw size={15} /> {t.refresh}</button></div>
-        {loading ? <p role="status">{t.loading}</p> : jobs.length === 0 ? <p>{t.empty}</p> :
+        {loading && !jobs.length ? <p role="status">{t.loading}</p> : jobs.length === 0 ? <p>{t.empty}</p> :
           <ul className="rq-list">{jobs.map(job => <li key={job.id}>
             <div className="rq-job"><strong dir="ltr">{job.mrUrl}</strong>
               {(job.execution || ["completed", "failed", "cancelled"].includes(job.status)) && <ReviewExecutionDetails execution={job.execution} language={language} />}

@@ -17,6 +17,7 @@ import {
 import {
   authFetch,
   requestReview,
+  ReviewCapacityError,
   requestEstimate,
   checkHealth,
   type ReviewIssue,
@@ -295,6 +296,7 @@ export function ReviewView({
   const [loading, setLoading] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [estimating, setEstimating] = useState<boolean>(false);
+  const [queueOffer, setQueueOffer] = useState<{url: string; key: string} | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [apiUp, setApiUp] = useState<boolean | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -574,6 +576,7 @@ export function ReviewView({
     setLoadedFromHistory(null);
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    setQueueOffer(null);
     setLoading(true);
     setError(null);
     setGradedMr(null);
@@ -664,6 +667,9 @@ export function ReviewView({
       if (e?.name === "AbortError" || controller.signal.aborted) {
         setError("Review process cancelled.");
       } else {
+        if (e instanceof ReviewCapacityError && e.queueEligible && inputMode === "pr") {
+          setQueueOffer({ url: prUrl.trim(), key: crypto.randomUUID() });
+        }
         setError(e instanceof Error ? e.message : "review failed");
       }
     } finally {
@@ -1914,6 +1920,19 @@ export function ReviewView({
         </div>
       )}
 
+      {queueOffer && inputMode === "pr" && queueOffer.url === prUrl.trim() && <div role="status">
+        <button onClick={async () => {
+          try {
+            const response = await authFetch("/api/review-jobs", { method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ mrUrl: queueOffer.url, idempotencyKey: queueOffer.key }) });
+            if (!response.ok) throw new Error("Could not queue review. Please retry.");
+            setQueueOffer(null);
+            setError(null);
+            window.location.hash = "#/review-queue";
+          } catch (e) { setError(e instanceof Error ? e.message : "Could not queue review."); }
+        }}>Queue review using server settings</button>
+      </div>}
       {error ? (
         <div className="error" style={{ marginBottom: "1.5rem" }}>
           ⚠ {error}
