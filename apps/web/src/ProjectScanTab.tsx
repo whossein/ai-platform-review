@@ -204,7 +204,7 @@ export function ProjectScanTab({ projectId, userRole, repositoryUrl }: ProjectSc
           <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: "1.25rem", alignItems: "center" }}>
             <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
               Branch <strong style={{ color: "var(--text)" }}>{report.job.ref}</strong> ·{" "}
-              <span style={{ fontFamily: "monospace" }}>{report.job.commitSha?.slice(0, 8)}</span> ·{" "}
+              <span style={{ fontFamily: "var(--font-mono)" }}>{report.job.commitSha?.slice(0, 8)}</span> ·{" "}
               {report.summary.filesScanned} files · {(report.summary.durationMs / 1000).toFixed(1)}s ·{" "}
               {report.job.finishedAt ? new Date(report.job.finishedAt).toLocaleString() : ""}
             </div>
@@ -262,8 +262,8 @@ export function ProjectScanTab({ projectId, userRole, repositoryUrl }: ProjectSc
                     {filtered.slice(0, shown).map((f, i) => (
                       <tr key={`${f.file}:${f.line}:${f.ruleId}:${i}`} style={{ borderTop: "1px solid var(--border)", verticalAlign: "top" }}>
                         <td style={{ padding: "0.35rem 0.5rem", color: SEV_COLOR[f.severity], fontWeight: 600 }}>{f.severity}</td>
-                        <td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{f.ruleId}</td>
-                        <td style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+                        <td style={{ fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>{f.ruleId}</td>
+                        <td style={{ fontFamily: "var(--font-mono)", wordBreak: "break-all" }}>
                           {f.file}:{f.line}
                         </td>
                         <td>
@@ -312,7 +312,7 @@ export function ProjectScanTab({ projectId, userRole, repositoryUrl }: ProjectSc
                       {h.status}
                     </td>
                     <td>{h.ref ?? "—"}</td>
-                    <td style={{ fontFamily: "monospace" }}>{h.commitSha?.slice(0, 8) ?? "—"}</td>
+                    <td style={{ fontFamily: "var(--font-mono)" }}>{h.commitSha?.slice(0, 8) ?? "—"}</td>
                     <td>{h.summary?.totalFindings ?? "—"}</td>
                     <td>{h.summary?.filesScanned ?? "—"}</td>
                   </tr>

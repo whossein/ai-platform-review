@@ -159,12 +159,12 @@ export function HowItWorksView(): React.JSX.Element {
   return (
     <div
       className={`how-it-works-view ${isRtl ? "rtl-mode" : ""}`}
+      lang={lang}
       dir={isRtl ? "rtl" : "ltr"}
       style={{
         maxWidth: "1100px",
         margin: "0 auto",
         animation: "fadeIn 0.5s ease-out",
-        fontFamily: isRtl ? "Vazirmatn, Tahoma, sans-serif" : "inherit",
       }}
     >
       <style>{`

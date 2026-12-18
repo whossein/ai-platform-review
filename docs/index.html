@@ -12,13 +12,35 @@
   <meta name="color-scheme" content="light dark">
   <script>document.documentElement.classList.replace('no-js', 'js');</script>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" integrity="sha384-6p9AefaqUhEVheRlj1mpAkbngHXy9mbYMrIdcIt4Jlc9lOLIablJq3bBsLOjGwZ7" crossorigin="anonymous">
+  <link rel="stylesheet" href="./assets/fonts/phosphor.css">
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.4/dist/index.global.js" integrity="sha384-LhJn7QKq7hHz9EqN//RkaYS9p1ZU3MqAxjeV0JI95iQ5Gol1uz/cQQ+pesz0xum7" crossorigin="anonymous"></script>
 
   <style>
+    @font-face {
+      font-family: "Vazirmatn";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("./assets/fonts/vazirmatn-arabic-wght-normal.woff2") format("woff2");
+      unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200D, U+FB50-FDFF, U+FE70-FEFC;
+    }
+
+    @font-face {
+      font-family: "Geist";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("./assets/fonts/Geist-Variable.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Geist Mono";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("./assets/fonts/GeistMono-Variable.woff2") format("woff2");
+    }
+
     /* Same palette as the app (apps/web/src/styles.css), plus a light variant. */
     :root {
       --bg: #f6f8fa; --panel: #fdfdfe; --line: #d0d7de; --fg: #1f2328; --muted: #59636e;
@@ -32,7 +54,6 @@
         --sev-high: #db6d28; --sev-med: #d29922; --sev-low: #3fb950;
       }
     }
-    [lang="fa"] { font-family: "Vazirmatn", "Geist", ui-sans-serif, system-ui, sans-serif; }
     [lang="fa"] code, [lang="fa"] pre { direction: ltr; unicode-bidi: isolate; }
 
     /* Scroll reveal: only when JS runs, never under reduced motion. */
@@ -54,8 +75,8 @@
       --color-accent: var(--accent);
       --color-accent-fg: var(--accent-fg);
       --color-accent-strong: var(--accent-strong);
-      --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-      --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+      --font-sans: "Vazirmatn", "Geist", ui-sans-serif, system-ui, sans-serif;
+      --font-mono: "Vazirmatn", "Geist Mono", ui-monospace, SFMono-Regular, monospace;
     }
   </style>
 </head>
@@ -224,7 +245,7 @@ npm install && npm run dev</code></pre>
     <p class="mt-4 leading-8 text-muted">Each merge to main triggers a versioned release. The sidebar shows the latest available Git tag at build time. Submit a registered GitLab merge request in Review Queue, follow its progress or cancel a waiting job. Admins can check capacity and project activity in Team Metrics. Docker Compose supports file storage and optional PostgreSQL. You can also enable a GitLab webhook and make encrypted offline backups.</p>
     <p class="mt-4 leading-8 text-muted">Live evaluation requires --max-cost-usd. Use npm run eval:compare with three reports per configuration to compare cost, latency and missed findings. Failed AI deduplication keeps the original findings and shows a warning.</p>
     <p class="mt-4 leading-8 text-muted">The evaluation suite separates deterministic rule results by origin. A dedicated dataset covers 20 anonymized excerpts from public project PRs with provisional machine labels, separate from the synthetic and external examples.</p>
-    <p class="mt-4 leading-8 text-muted">Choose Persian or English during setup or from navigation. The interface remembers your choice after reload. Comment language remains independently configurable.</p>
+    <p class="mt-4 leading-8 text-muted">Choose Persian or English during setup or from navigation. The interface remembers your choice after reload and displays Persian text in Vazirmatn. Comment language remains independently configurable.</p>
     <p class="mt-4 leading-8 text-muted">For offline backups use scripts/compose-recovery.sh with a stopped Compose volume. Restore into a new volume and pair it with the matching database dump in PostgreSQL mode. See docs/compose-recovery.md.</p>
     <p class="mt-4 leading-8 text-muted">The queue keeps the last known status and retries temporary failures. If direct review is busy, eligible registered changes can be queued with server settings.</p>
     <p class="mt-4 leading-8 text-muted">Open a saved report from the queue or project history without running the model again. Members can inspect findings, evidence, coverage and the change digest. Reviewers can mark each finding useful or dismissed. Each project keeps its latest 100 review records. Deleting a project deletes its reports.</p>
@@ -398,7 +419,7 @@ npm install && npm run dev</code></pre>
     <p class="mt-4 leading-8 text-muted">بعد از هر مرج در main، انتشار نسخه جدید خودکار شروع می‌شه. نسخه کنار صفحه از آخرین تگ موجود موقع ساخت میاد. لینک درخواست ادغام پروژه‌ای رو که قبلاً ثبت کردی، توی «صف بررسی» بذار. می‌تونی وضعیتش رو ببینی یا تا وقتی منتظره لغوش کنی. مدیرها هم توی داشبورد می‌تونن ظرفیت و فعالیت پروژه‌ها رو ببینن. با Docker Compose می‌تونی از فایل یا PostgreSQL استفاده کنی، وب‌هوک GitLab رو فعال کنی و آفلاین بکاپ رمزگذاری‌شده بگیری.</p>
     <p class="mt-4 leading-8 text-muted">برای ارزیابی زنده سقف هزینه رو با --max-cost-usd مشخص کن. با npm run eval:compare و سه گزارش از هر تنظیم می‌تونی هزینه، زمان و موارد جاافتاده رو مقایسه کنی. اگه ادغام هوشمند خطا بده، یافته‌ها می‌مونن و هشدار می‌بینی.</p>
     <p class="mt-4 leading-8 text-muted">نتیجه‌ی تست قوانین برای هر منبع جداست. ۲۰ نمونه‌ی بی‌نام از تغییرات عمومی همین پروژه هم داریم. برچسب‌ها ماشینی و موقتی‌ان و از نمونه‌های ساختگی و پروژه‌های دیگه جدا هستن.</p>
-    <p class="mt-4 leading-8 text-muted">زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.</p>
+    <p class="mt-4 leading-8 text-muted">زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. متن فارسی با فونت وزیرمتن نمایش داده می‌شه. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.</p>
     <p class="mt-4 leading-8 text-muted">برای بکاپ آفلاین، اول سرویس رو متوقف کن و از scripts/compose-recovery.sh استفاده کن. بکاپ رو روی ولوم تازه برگردون. اگه PostgreSQL داری، نسخه‌ی هم‌زمان دیتابیس رو هم برگردون. راهنما در docs/compose-recovery.md هست.</p>
     <p class="mt-4 leading-8 text-muted">اگه ارتباط موقتاً قطع بشه، صف آخرین وضعیت رو نگه می‌داره و دوباره تلاش می‌کنه. وقتی ظرفیت پره، می‌تونی درخواست‌های مجاز رو با تنظیمات سرور به صف بفرستی.</p>
     <p class="mt-4 leading-8 text-muted">از صف یا تاریخچه‌ی پروژه گزارش رو باز کن. مدل دوباره اجرا نمی‌شه. اعضا یافته‌ها، شواهد، پوشش و اثر انگشت تغییر رو می‌بینن. بازبین می‌تونه هر مورد رو مفید یا ردشده علامت بزنه. فقط ۱۰۰ بررسی آخر هر پروژه می‌مونه. با حذف پروژه گزارش‌هاش هم پاک می‌شن.</p>

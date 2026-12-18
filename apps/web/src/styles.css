@@ -1,3 +1,12 @@
+@font-face {
+  font-family: "Vazirmatn";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200D, U+FB50-FDFF, U+FE70-FEFC;
+}
+
 :root {
   --bg: #0d1117;
   --panel: #161b22;
@@ -10,7 +19,9 @@
   --medium: #d29922;
   --low: #3fb950;
   --info: #8b949e;
+  --font-mono: "Vazirmatn", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-family:
+    "Vazirmatn",
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -27,6 +38,14 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+code, kbd, pre, samp {
+  font-family: var(--font-mono);
 }
 
 .app {
@@ -79,7 +98,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1.5;
   resize: vertical;
@@ -211,7 +230,7 @@ button:disabled {
 }
 .issue-loc {
   color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8rem;
   margin: 0.35rem 0;
 }

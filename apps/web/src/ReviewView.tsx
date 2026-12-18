@@ -908,7 +908,7 @@ export function ReviewView({
                 border: "1px solid var(--border)",
                 borderRadius: "6px",
                 padding: "0.75rem",
-                fontFamily: "monospace",
+                fontFamily: "var(--font-mono)",
                 fontSize: "0.85rem",
               }}
             />
@@ -1049,7 +1049,7 @@ export function ReviewView({
                         className="break-url"
                         style={{
                           color: "var(--text)",
-                          fontFamily: "ui-monospace, monospace",
+                          fontFamily: "var(--font-mono)",
                           fontWeight: 500,
                           wordBreak: "break-all",
                           overflowWrap: "anywhere",
@@ -1419,7 +1419,7 @@ export function ReviewView({
                   display: "flex",
                   alignItems: "center",
                   gap: "0.35rem",
-                  fontFamily: "monospace",
+                  fontFamily: "var(--font-mono)",
                 }}
               >
                 ⏱ {Math.floor(elapsedSeconds / 60)}:
@@ -2123,7 +2123,7 @@ export function ReviewView({
                     className="break-url"
                     style={{
                       color: "var(--muted)",
-                      fontFamily: "monospace",
+                      fontFamily: "var(--font-mono)",
                       fontSize: "0.75rem",
                       wordBreak: "break-all",
                       overflowWrap: "anywhere",
@@ -2285,7 +2285,7 @@ export function ReviewView({
                   style={{
                     margin: 0,
                     fontSize: "0.85rem",
-                    fontFamily: "monospace",
+                    fontFamily: "var(--font-mono)",
                     whiteSpace: "pre-wrap",
                     color: "var(--text)",
                   }}
@@ -2366,7 +2366,7 @@ export function ReviewView({
                   style={{
                     margin: 0,
                     fontSize: "0.85rem",
-                    fontFamily: "monospace",
+                    fontFamily: "var(--font-mono)",
                     whiteSpace: "pre-wrap",
                     color: "var(--accent)",
                   }}
@@ -2489,7 +2489,7 @@ export function ReviewView({
                         <div style={{ fontSize: "0.82rem", color: "var(--muted)", display: "flex", gap: "1rem", flexWrap: "wrap" }}>
                           {mr?.author && <span>👤 {mr.author.name || mr.author.username}</span>}
                           {mr?.sourceBranch && (
-                            <span style={{ fontFamily: "monospace" }}>
+                            <span style={{ fontFamily: "var(--font-mono)" }}>
                               {mr.sourceBranch}
                               {mr.targetBranch ? ` → ${mr.targetBranch}` : ""}
                             </span>
@@ -2640,7 +2640,7 @@ export function ReviewView({
                 style={{
                   margin: 0,
                   fontSize: "0.85rem",
-                  fontFamily: "monospace",
+                  fontFamily: "var(--font-mono)",
                   whiteSpace: "pre-wrap",
                   color: "var(--text)",
                 }}

@@ -20,7 +20,7 @@ Live evaluation requires --max-cost-usd. Use npm run eval:compare with three rep
 
 The evaluation suite separates deterministic rule results by origin. A dedicated dataset covers 20 anonymized excerpts from public project PRs with provisional machine labels, separate from the synthetic and external examples.
 
-Choose Persian or English during setup or from navigation. The interface remembers your choice after reload. Comment language remains independently configurable.
+Choose Persian or English during setup or from navigation. The interface remembers your choice after reload and displays Persian text in Vazirmatn. Comment language remains independently configurable.
 
 For offline backups use scripts/compose-recovery.sh with a stopped Compose volume. Restore into a new volume and pair it with the matching database dump in PostgreSQL mode. See docs/compose-recovery.md.
 
@@ -202,7 +202,7 @@ main.cjs             Electron main process
 
 نتیجه‌ی تست قوانین برای هر منبع جداست. ۲۰ نمونه‌ی بی‌نام از تغییرات عمومی همین پروژه هم داریم. برچسب‌ها ماشینی و موقتی‌ان و از نمونه‌های ساختگی و پروژه‌های دیگه جدا هستن.
 
-زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.
+زبان فارسی یا انگلیسی رو از صفحه‌ی ورود یا منو انتخاب کن. بعد از باز کردن دوباره هم همون زبان رو می‌بینی. متن فارسی با فونت وزیرمتن نمایش داده می‌شه. زبان کامنت‌ها رو جدا می‌تونی عوض کنی.
 
 برای بکاپ آفلاین، اول سرویس رو متوقف کن و از scripts/compose-recovery.sh استفاده کن. بکاپ رو روی ولوم تازه برگردون. اگه PostgreSQL داری، نسخه‌ی هم‌زمان دیتابیس رو هم برگردون. راهنما در docs/compose-recovery.md هست.
 

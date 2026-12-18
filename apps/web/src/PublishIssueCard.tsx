@@ -401,7 +401,7 @@ export function PublishIssueCard({
             {prep.status === "failed" && <span role="alert">{prep.error}</span>}
             <span style={chip}>{issue.category}</span>
             <span style={chip}>{(issue.confidence * 100).toFixed(0)}% confidence</span>
-            <span style={{ ...chip, fontFamily: "monospace" }} dir="ltr">
+            <span style={{ ...chip, fontFamily: "var(--font-mono)" }} dir="ltr">
               {loc.file}
               {flaggedLine ? `:${flaggedLine}` : ""}
             </span>
@@ -521,7 +521,7 @@ export function PublishIssueCard({
                 spellCheck={false}
                 style={{
                   ...field,
-                  fontFamily: "monospace",
+                  fontFamily: "var(--font-mono)",
                   fontSize: "0.82rem",
                   minHeight: 110,
                   whiteSpace: "pre",
