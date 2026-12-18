@@ -168,7 +168,7 @@ describe("ReviewPublisher", () => {
         value: [
           {
             id: "existing-1",
-            body: "Previous comment <!-- ai-review:issue-comment -->",
+            body: `📍 \`src/auth.ts:42\`\n\n${renderIssueComment(sampleIssue)}`,
             location: { file: "src/auth.ts", line: 42 },
             resolved: false,
           },
@@ -201,8 +201,8 @@ describe("ReviewPublisher", () => {
       expect(result.value.published).toBe(0);
       expect(result.value.skipped).toBe(1);
     }
-    // Only summary was created because inline comment was skipped
-    expect(createdDiscussions).toHaveLength(1);
+    // No summary is posted when every finding was already published.
+    expect(createdDiscussions).toHaveLength(0);
   });
 
   it("approves when clean and approveWhenClean is set", async () => {
@@ -308,4 +308,58 @@ describe("publishReview", () => {
       expect(res.value.published).toBe(1);
     }
   });
+});
+
+describe("per-issue publication", () => {
+  const ref: ChangeRequestRef = { provider: "gitlab", projectId: "p", id: "1" };
+  it("publishes distinct findings at the same line and preserves partial results", async () => {
+    const sent: string[] = [];
+    const provider = {
+      listDiscussions: async () => ({ ok: true, value: [] }),
+      createDiscussion: async (_ref: unknown, body: string) => {
+        sent.push(body);
+        if (body.includes("Formatting nit")) throw new Error("denied");
+        if (body.startsWith("##")) throw new Error("summary unavailable");
+        return { ok: true, value: { id: "1", body, resolved: false } };
+      },
+    } as unknown as GitProvider;
+    const other = { ...cleanIssue, location: sampleIssue.location };
+    const result = await new ReviewPublisher(provider).publish(ref, [sampleIssue, other, sampleIssue]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.publishedIds).toEqual([sampleIssue.id]);
+    expect(result.value.skippedIds).toEqual([sampleIssue.id]);
+    expect(result.value.failed).toEqual([{ issueId: other.id, message: "denied" }]);
+    expect(result.value.summaryError).toBe("summary unavailable");
+    expect(sent).toHaveLength(3);
+  });
+
+  it("publishes different findings at the same location", async () => {
+    const provider = {
+      listDiscussions: async () => ({ ok: true, value: [] }),
+      createDiscussion: async () => ({ ok: true, value: {} }),
+    } as unknown as GitProvider;
+    const result = await new ReviewPublisher(provider).publish(ref, [
+      sampleIssue, { ...cleanIssue, location: sampleIssue.location },
+    ]);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.publishedIds).toEqual([sampleIssue.id, cleanIssue.id]);
+  });
+});
+
+it("does not approve when the summary fails", async () => {
+  let approved = false;
+  const provider = {
+    listDiscussions: async () => ({ ok: true, value: [] }),
+    createDiscussion: async (_ref: unknown, body: string) => {
+      if (body.startsWith("##")) throw new Error("summary denied");
+      return { ok: true, value: {} };
+    },
+    approve: async () => { approved = true; return { ok: true, value: undefined }; },
+  } as unknown as GitProvider;
+  const result = await new ReviewPublisher(provider).publish(
+    { provider: "gitlab", projectId: "p", id: "1" }, [cleanIssue], { approveWhenClean: true },
+  );
+  expect(result.ok && result.value.summaryError).toBe("summary denied");
+  expect(approved).toBe(false);
 });

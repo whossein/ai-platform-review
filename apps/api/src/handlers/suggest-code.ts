@@ -12,6 +12,7 @@ import {
   FetchHttpClient,
   GitLabProvider,
   resolveDiffInput,
+  reviewDigest,
   gitlabBase,
   parseChangeRequestUrl,
 } from "@ai-review/git";
@@ -33,6 +34,7 @@ export interface CodeContextSnippet {
 }
 
 export interface CodeContextRequest {
+  readonly reviewDigest?: string;
   readonly diff: string; // MR URL
   readonly items: readonly CodeContextItem[];
   readonly env?: Record<string, string>;
@@ -203,6 +205,11 @@ export async function codeContextHandler(
 ): Promise<CodeContextResponse> {
   const { diff, items, env = {} } = request;
   if (!Array.isArray(items)) throw new Error('field "items" is required');
+  let reviewDiff: string | undefined;
+  if (request.reviewDigest) {
+    reviewDiff = await resolveDiffInput(diff, buildEffectiveEnv(process.env, env, { targetUrl: diff }));
+    if (reviewDigest(reviewDiff) !== request.reviewDigest) throw new Error("Source changed. Review again to refresh code previews.");
+  }
   const list = items.slice(0, 100);
   const snippets: Record<string, CodeContextSnippet> = {};
   const errors: Record<string, string> = {};
@@ -232,9 +239,8 @@ export async function codeContextHandler(
   }
 
   // Fallback: the same diff the review itself used (may work when the file API does not).
-  let reviewDiff: string | undefined;
   const needFallback = list.some((i) => !contents.has(i.file));
-  if (needFallback) {
+  if (needFallback && !reviewDiff) {
     try {
       reviewDiff = await resolveDiffInput(diff, buildEffectiveEnv(process.env, env, { targetUrl: diff }));
     } catch {

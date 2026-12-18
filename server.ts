@@ -1,3 +1,4 @@
+import { repositoryFiles } from "./apps/api/src/handlers/repository-files.js";
 import { ReviewQueue, QueueFullError, type ReviewJob } from "./apps/api/src/review-queue.js";
 import { parseGitLabWebhook } from "./apps/api/src/handlers/gitlab-webhook.js";
 import express from "express";
@@ -890,6 +891,15 @@ async function startServer() {
         res.sendStatus(403);
       }
     };
+
+  app.post("/api/repository-files", requireAuth, async (req, res) => {
+    try {
+      if (typeof req.body?.url !== "string") return res.status(400).json({error: "Repository URL is required."});
+      return res.json({files: await repositoryFiles(req.body.url)});
+    } catch (caught) {
+      return res.status(400).json({error: caught instanceof Error ? caught.message : "Could not read repository."});
+    }
+  });
 
   app.post("/api/estimate", requireAuth, async (req, res) => {
     try {

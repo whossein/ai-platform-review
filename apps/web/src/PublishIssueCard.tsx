@@ -9,11 +9,7 @@ import {
   type SuppressedRule,
 } from "./api.js";
 
-export interface IssuePrep {
-  selected: boolean;
-  editedReason: string;
-  editedSuggestion?: string;
-}
+import { locked, type Draft as IssuePrep } from "./comment-drafts.js";
 
 const SEVERITY_EMOJI: Record<string, string> = {
   critical: "🔴",
@@ -177,6 +173,7 @@ const smallBtn: React.CSSProperties = {
 
 export interface PublishIssueCardProps {
   canCommit: boolean;
+  threshold: number;
   issue: ReviewIssue;
   prep: IssuePrep;
   onChange: (patch: Partial<IssuePrep>) => void;
@@ -200,6 +197,7 @@ export interface PublishIssueCardProps {
 
 export function PublishIssueCard({
   canCommit,
+  threshold,
   issue,
   prep,
   onChange,
@@ -261,6 +259,7 @@ export function PublishIssueCard({
           ...(r.project.suppressedRules ? { suppressedRules: r.project.suppressedRules } : {}),
         });
       }
+      if (verdict === "down") onChange({ selected: false, status: "rejected" });
       setFbDone(
         verdict === "up"
           ? "Thanks — marked as useful."
@@ -376,6 +375,8 @@ export function PublishIssueCard({
       <div style={{ display: "flex", alignItems: "flex-start", gap: "0.9rem" }}>
         <input
           type="checkbox"
+          aria-label={"Publish " + issue.title}
+          disabled={locked(prep) || fbBusy}
           checked={prep.selected}
           onChange={(e) => onChange({ selected: e.target.checked })}
           style={{ marginTop: "0.3rem", width: 18, height: 18, cursor: "pointer" }}
@@ -391,6 +392,13 @@ export function PublishIssueCard({
             <span style={{ ...chip, color: `var(--${issue.severity})`, fontWeight: 600 }}>
               {issue.severity}
             </span>
+            <strong style={chip}>{prep.status ?? (prep.selected ? "Selected" : prep.manual ? "Unselected" : "Needs review")}</strong>
+            {prep.edited && <span style={chip}>Edited</span>}
+            {!locked(prep) && prep.status !== "rejected" && <span style={chip}>
+              {prep.manual ? "Manual selection" : issue.confidence >= threshold ? "Meets threshold" : "Below threshold"} · {Math.round(threshold * 100)}%
+            </span>}
+            {prep.status === "rejected" && <span>Check to restore</span>}
+            {prep.status === "failed" && <span role="alert">{prep.error}</span>}
             <span style={chip}>{issue.category}</span>
             <span style={chip}>{(issue.confidence * 100).toFixed(0)}% confidence</span>
             <span style={{ ...chip, fontFamily: "monospace" }} dir="ltr">
@@ -442,7 +450,7 @@ export function PublishIssueCard({
             <SectionLabel>Reason (Why)</SectionLabel>
             <textarea
               dir="auto"
-              value={prep.editedReason}
+              readOnly={locked(prep)} value={prep.editedReason}
               onChange={(e) => onChange({ editedReason: e.target.value })}
               style={{ ...field, minHeight: 72 }}
             />
@@ -452,7 +460,7 @@ export function PublishIssueCard({
                 <SectionLabel>Suggestion</SectionLabel>
                 <textarea
                   dir="auto"
-                  value={prep.editedSuggestion ?? ""}
+                  readOnly={locked(prep)} value={prep.editedSuggestion ?? ""}
                   onChange={(e) => onChange({ editedSuggestion: e.target.value })}
                   style={{ ...field, minHeight: 56 }}
                 />
@@ -529,7 +537,7 @@ export function PublishIssueCard({
                 </button>
                 <button
                   onClick={toggleInComment}
-                  disabled={busy !== null || !aiCode.trim()}
+                  disabled={locked(prep) || busy !== null || !aiCode.trim()}
                   style={smallBtn}
                   title="Appends the code to this issue's PR comment as a Git suggestion block"
                 >

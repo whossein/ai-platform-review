@@ -43,3 +43,4 @@ export {
   fetchChangeRequestCommitMessages,
   type ChangeRequestMeta,
 } from "./meta.js";
+export { reviewDigest } from "./review-digest.js";

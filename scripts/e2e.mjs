@@ -705,7 +705,10 @@ try {
     { ...git, options: { approveWhenClean: true } },
     admin,
   );
-  await status("admin publishes", 200, "POST", "/api/publish", git, admin);
+  const publication = { ...git, reviewDigest: r1.body.reviewDigest, issues: [{ ...r1.body.issues[0], accepted: true }] };
+  const published = await api("POST", "/api/publish", publication, admin);
+  check("admin publishes selected finding", published.status === 200 &&
+    published.body.result?.publishedIds?.[0] === publication.issues[0].id, JSON.stringify(published.body));
   check("only comment, no approval", comments > 0 && approvals === 0);
   await status("admin commits to simulator", 200, "POST", "/api/commit-suggestion", commit, admin);
   check("one simulated source branch commit", commits.length === 1 && commits[0].branch === "feature/x");

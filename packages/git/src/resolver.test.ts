@@ -66,7 +66,7 @@ describe("resolveDiffInput", () => {
     const mockDiff = "--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-1\n+2";
     const mockPr = {
       title: "Add feature X",
-      head: { ref: "feature-x" },
+      head: { ref: "feature-x", sha: "abc123" },
       base: { ref: "main" },
     };
 
@@ -98,6 +98,7 @@ describe("resolveDiffInput", () => {
     expect(resolved).toContain("# Pull Request Metadata:");
     expect(resolved).toContain("# Source Branch: feature-x");
     expect(resolved).toContain("# Target Branch: main");
+    expect(resolved).toContain("# Head SHA: abc123");
     expect(resolved).toContain("# PR Title: Add feature X");
     expect(resolved).toContain(mockDiff);
   });
@@ -112,6 +113,7 @@ describe("resolveDiffInput", () => {
     ];
     const mockMr = {
       title: "Fix bug Y",
+      sha: "abc456",
       source_branch: "bugfix-y",
       target_branch: "master",
     };
@@ -148,6 +150,7 @@ describe("resolveDiffInput", () => {
     expect(resolved).toContain("# Merge Request Metadata:");
     expect(resolved).toContain("# Source Branch: bugfix-y");
     expect(resolved).toContain("# Target Branch: master");
+    expect(resolved).toContain("# Head SHA: abc456");
     expect(resolved).toContain("# MR Title: Fix bug Y");
     expect(resolved).toContain("--- a/app.ts");
     expect(resolved).toContain("+++ b/app.ts");

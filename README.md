@@ -33,6 +33,8 @@ Paste a diff or an MR/PR link. The platform runs free deterministic checks first
 **Inputs and outputs**
 - 📥 Review a raw diff, a GitLab MR or a GitHub PR URL. ZIP, local folder and repository clone inputs are not implemented in the web review flow.
 - 💬 With publishing enabled, administrators can publish accepted findings to GitLab MRs or GitHub PRs as inline comments plus a summary (set `GITHUB_TOKEN` / `GITLAB_TOKEN` in Settings).
+- Review a ZIP (up to 20 MB), a local folder or the default branch of a public github.com or gitlab.com repository. Up to 500 supported source files (2 MB combined) are sent as added lines for analysis. Check for secrets first. Folder review leaves your files unchanged.
+- In Review & Publish, filter by severity, confidence, file, specialist or status. Select critical and high findings together. The confidence threshold updates automatic choices. Manual edits and selections stay with each review in this browser. Negative feedback deselects the comment. Publishing includes checked findings hidden by filters and warns about omitted critical findings. Review again if the diff changes. Check individual results and retry selected failures.
 - 🩹 **AI sample fix:** ask for a corrected snippet on a finding and, for GitLab MRs, commit it to the source branch after confirmation.
 - 🔎 **Project scan:** run the built-in rules over every file of a branch and get a filterable report.
 
@@ -190,6 +192,8 @@ main.cjs             Electron main process
 **ورودی و خروجی**
 - 📥 می‌تونی Diff، لینک MR گیت‌لب یا لینک PR گیت‌هاب بدی. ریویوی فایل ZIP، پوشه و کلون مخزن هنوز توی نسخه‌ی وب آماده نیست.
 - 💬 یافته‌هایی که تأیید کردی رو مستقیم روی MR گیت‌لب یا PR گیت‌هاب کامنت می‌کنه. مدیر سیستم باید انتشار رو روی سرور فعال کنه.
+- می‌تونی فایل ZIP تا ۲۰ مگابایت، پوشهٔ روی دستگاه یا شاخهٔ پیش‌فرض مخزن عمومی در github.com یا gitlab.com رو بررسی کنی. برنامه حداکثر ۵۰۰ فایل پشتیبانی‌شده با مجموع حجم ۲ مگابایت رو به شکل خط‌های جدید برای بررسی می‌فرسته. اول مطمئن شو اطلاعات محرمانه توی فایل‌ها نیست. فایل‌های پوشه تغییر نمی‌کنن.
+- در بخش بررسی و انتشار، کامنت‌ها رو با شدت، میزان اطمینان، فایل، متخصص یا وضعیت فیلتر کن. می‌تونی موارد بحرانی و مهم رو یکجا انتخاب کنی. تغییر آستانه فقط انتخاب‌های خودکار رو عوض می‌کنه. ویرایش‌ها و انتخاب‌های دستی هر گزارش جدا توی همین مرورگر می‌مونن. بازخورد منفی تیک کامنت رو برمی‌داره. کامنت‌های تیک‌خورده حتی اگه فیلتر پنهانشون کنه ارسال می‌شن. اگه مورد بحرانی جا بمونه، هشدار می‌گیری. اگه تغییرات کد عوض شد، دوباره بررسی کن. نتیجهٔ هر ارسال رو ببین و فقط موارد ناموفق انتخاب‌شده رو دوباره بفرست.
 - 🩹 برای هر یافته می‌تونی ازش بخوای یه نسخه‌ی اصلاح‌شده‌ی کد پیشنهاد بده و اگه خواستی، با تأیید خودت مستقیم روی برنچ MR کامیتش کنه.
 - 🔎 می‌تونی کل یه برنچ رو با همون قانون‌های رایگان اسکن کنی.
 

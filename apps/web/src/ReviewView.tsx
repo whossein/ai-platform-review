@@ -1,3 +1,6 @@
+import { CommentControls } from "./CommentControls.js";
+import { batch, locked, patchDraft, prepare, settle, type Drafts } from "./comment-drafts.js";
+import { directoryDiff, zipDiff, filesToDiff } from "./review-input.js";
 import { useAccountStorage } from "./AuthContext.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import {
@@ -21,7 +24,7 @@ import {
   type ProjectMergeRequest,
 } from "./api.js";
 import { parseRepositoryUrl } from "./url-helper.js";
-import { useAppConfig, resolveGitEnv } from "./Settings.js";
+import { useAppConfig } from "./Settings.js";
 import { buildEnvOverrides, gitEnvFor } from "./review-env.js";
 import { PublishIssueCard, snippetFromDiff } from "./PublishIssueCard.js";
 import { MergeRequestGrade, canGradeMergeRequests } from "./MergeRequestGrade.js";
@@ -101,6 +104,7 @@ export function ReviewView({
   const [prUrl, setPrUrl] = useState<string>(
     () => initialPrUrl || storage.getItem("rv_prUrl") || "",
   );
+  const [directoryFiles, setDirectoryFiles] = useState<File[]>([]);
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [localPath, setLocalPath] = useState<string>(
     () => storage.getItem("rv_localPath") || "",
@@ -119,9 +123,11 @@ export function ReviewView({
   // latest saved review (never another MR's leftover result).
   useEffect(() => {
     if (!initialPrUrl) return;
+    let active = true;
     setPrUrl(initialPrUrl);
     setInputMode("pr");
     void import("./history.js").then(({ getHistory }) => {
+      if (!active) return;
       const wanted = initialPrUrl.trim();
       const saved = getHistory(storage).find(
         (r) => r.inputMode === "pr" && r.target.trim() === wanted,
@@ -132,7 +138,8 @@ export function ReviewView({
       setCodeLinks({});
       setSnippetErrors({});
     });
-  }, [initialPrUrl]);
+    return () => { active = false; };
+  }, [initialPrUrl, storage]);
 
 
   // Real-time parsed repository info
@@ -142,6 +149,8 @@ export function ReviewView({
 
   // Auto-resolve or find project when prUrl is entered
   useEffect(() => {
+    setAssociatedProject(null);
+    setAssociatedMr(null);
     if (!prUrl.trim() || inputMode !== "pr") {
       return;
     }
@@ -190,7 +199,7 @@ export function ReviewView({
   const matchesReview = inputMode !== "pr" || result?.mergeRequest?.url === target;
   useEffect(() => {
     setActions(null);
-    if (!result || !target || !matchesReview) return;
+    if (!result || inputMode !== "pr" || !target || !matchesReview) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -213,8 +222,8 @@ export function ReviewView({
   }, [result, target, matchesReview, inputMode]);
   const canPublish = inputMode === "pr" && matchesReview && actions?.target === target && actions.publish;
   const canCommit = inputMode === "pr" && matchesReview && actions?.target === target && actions.commit;
-  const canApply = inputMode === "path" && actions?.target === target && actions.local;
   const [estimate, setEstimate] = useState<EstimateResponse | null>(() => {
+    if (initialPrUrl || inputMode === "path" || inputMode === "zip") return null;
     const e = storage.getItem("rv_estimate");
     if (e) {
       try {
@@ -283,23 +292,21 @@ export function ReviewView({
   const [language, setLanguage] = useState<"en" | "fa">(
     () => (storage.getItem("rv_language") as "en" | "fa") || "en",
   );
-  const [prepIssues, setPrepIssues] = useState<
-    Record<
-      string,
-      { selected: boolean; editedReason: string; editedSuggestion?: string }
-    >
-  >(() => {
-    const p = storage.getItem("rv_prepIssues");
-    if (p) {
-      try {
-        return JSON.parse(p);
-      } catch (e) {
-        return {};
-      }
-    }
-    return {};
-  });
-
+  const draftKey = result ? "rv_comments:" + (result.draftId ?? "legacy-" + (loadedFromHistory ?? "current")) : "";
+  const [saved, setSaved] = useState<{ key: string; drafts: Drafts }>({ key: "", drafts: {} });
+  if (saved.key !== draftKey) {
+    let drafts: Drafts = {};
+    try { drafts = JSON.parse((result?.draftId && storage.getItem(draftKey)) || "{}") ?? {}; } catch { /* invalid cache */ }
+    setSaved({ key: draftKey, drafts });
+  }
+  const prepIssues = prepare(result?.issues ?? [], threshold, saved.key === draftKey ? saved.drafts : {});
+  const pending = batch(result?.issues ?? [], prepIssues);
+  function setPrepIssues(update: (prev: Drafts) => Drafts) {
+    setSaved(prev => prev.key === draftKey
+      ? { key: draftKey, drafts: update(prepare(result?.issues ?? [], threshold, prev.drafts)) }
+      : prev);
+  }
+  const [delivery, setDelivery] = useState("");
   const [codeSnippets, setCodeSnippets] = useState<
     Record<string, { startLine: number; lines: readonly string[] }>
   >({});
@@ -307,8 +314,6 @@ export function ReviewView({
   const [codeLinks, setCodeLinks] = useState<Record<string, string>>({});
   const [snippetErrors, setSnippetErrors] = useState<Record<string, string>>({});
 
-  const [applying, setApplying] = useState<boolean>(false);
-  const [applySuccess, setApplySuccess] = useState<boolean>(false);
 
   useEffect(() => {
     storage.setItem("rv_inputMode", inputMode);
@@ -351,39 +356,28 @@ export function ReviewView({
     storage.setItem("rv_language", language);
   }, [language]);
   useEffect(() => {
-    storage.setItem("rv_prepIssues", JSON.stringify(prepIssues));
-  }, [prepIssues]);
-
-  // Sync prepIssues when result changes
+    if (!saved.key || !result?.draftId) return;
+    try { storage.setItem(saved.key, JSON.stringify(saved.drafts)); }
+    catch { setError("Could not save comment drafts. Browser storage is full."); }
+  }, [saved, storage, result]);
   useEffect(() => {
-    if (result && result.issues) {
-      setPrepIssues((prev) => {
-        const next = { ...prev };
-        let changed = false;
-        for (const i of result.issues) {
-          if (!next[i.id]) {
-            next[i.id] = {
-              selected: i.accepted,
-              editedReason: i.reason || "",
-              editedSuggestion: i.suggestion?.description || "",
-            };
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
-      });
-    }
+    setDelivery("");
+    setPublishSuccess(false);
   }, [result]);
 
   // Load the flagged code from the MR source branch for the Review & Publish tab.
   useEffect(() => {
-    if (reportMode !== "publish" || inputMode !== "pr" || !prUrl.trim()) return;
-    if (!result || !result.issues || result.issues.length === 0) return;
+    setCodeSnippets({});
+    setCodeLinks({});
+    setSnippetErrors({});
+    if (reportMode !== "publish" || inputMode !== "pr" || !matchesReview || !prUrl.trim()) return;
+    if (!result?.reviewDigest || !result.issues.length) return;
+    const digest = result.reviewDigest;
     let cancelled = false;
     void import("./api.js")
       .then(({ requestCodeContext }) =>
         requestCodeContext(
-          prUrl.trim(),
+          prUrl.trim(), digest,
           result.issues.map((i) => ({ file: i.location.file, line: i.location.line })),
           buildEnvOverrides(config, language, prUrl.trim()),
         ),
@@ -430,12 +424,44 @@ export function ReviewView({
     (inputMode === "diff" && diff.trim().length > 0) ||
     (inputMode === "pr" && prUrl.trim().length > 0) ||
     (inputMode === "zip" && zipFile !== null) ||
-    (inputMode === "path" && localPath.trim().length > 0) ||
+    (inputMode === "path" && directoryFiles.length > 0) ||
     (inputMode === "repo" && repoUrl.trim().length > 0);
 
-  const canEstimate =
-    (inputMode === "diff" && diff.trim().length > 0) ||
-    (inputMode === "pr" && prUrl.trim().length > 0);
+  const canEstimate = isInputValid;
+
+  async function inputDiff(): Promise<string> {
+    if (inputMode === "pr") return prUrl.trim();
+    if (inputMode === "zip" && zipFile) return zipDiff(zipFile);
+    if (inputMode === "path" && directoryFiles.length) return directoryDiff(directoryFiles);
+    if (inputMode === "repo") {
+      const response = await authFetch("/api/repository-files", {
+        method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({url: repoUrl.trim()}),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not read repository.");
+      return filesToDiff(body.files);
+    }
+    if (inputMode === "diff") return diff;
+    throw new Error("Select a valid review input.");
+  }
+
+  const inputKey = inputMode === "diff" ? diff : inputMode === "pr" ? prUrl :
+    inputMode === "path" ? localPath : inputMode === "repo" ? repoUrl : zipFile;
+  const inputIdentity = useMemo(() => ({inputMode, inputKey, directoryFiles}), [inputMode, inputKey, directoryFiles]);
+  const currentInputRef = useRef(inputIdentity);
+  currentInputRef.current = inputIdentity;
+  const previousInputRef = useRef(inputIdentity);
+  const estimateKeyRef = useRef<unknown>(inputMode === "zip" || inputMode === "path" ? undefined : inputKey);
+  useEffect(() => {
+    if (previousInputRef.current === inputIdentity) return;
+    previousInputRef.current = inputIdentity;
+    abortControllerRef.current?.abort();
+    setEstimate(null);
+    setSelectedAgents(new Set());
+    setResult(null);
+    estimateKeyRef.current = undefined;
+  }, [inputIdentity]);
 
   // Budget calculations
   const budgetLimit = config.BUDGET_LIMIT
@@ -453,65 +479,33 @@ export function ReviewView({
     void checkHealth().then(setApiUp);
   }, []);
 
-  async function onApplyLocal(): Promise<void> {
-    if (!canApply || !result || !result.issues || !localPath) return;
-    setApplying(true);
-    setError(null);
-    setApplySuccess(false);
-
-    try {
-      const { requestApplyLocal } = await import("./api.js");
-      await requestApplyLocal(localPath, result.issues);
-      setApplySuccess(true);
-      setTimeout(() => setApplySuccess(false), 5000);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setApplying(false);
+  async function onPublish(retry = false): Promise<void> {
+    if (!canPublish || !result || publishing) return;
+    if (!result.reviewDigest) {
+      setError("Run a fresh review before publishing this saved report.");
+      return;
     }
-  }
-
-  async function onPublish(): Promise<void> {
-    if (!canPublish || !result || !result.issues) return;
+    const sent = batch(result.issues, prepIssues, retry);
+    if (!sent.length) return;
+    const critical = result.issues.filter(i => i.severity === "critical" &&
+      !locked(prepIssues[i.id]!) && !sent.some(item => item.id === i.id)).length;
+    if (critical && !window.confirm(critical + " critical finding(s) will be omitted. Publish " + sent.length + " comments anyway?")) return;
     setPublishing(true);
     setError(null);
+    setDelivery("");
     setPublishSuccess(false);
-
-    let diffToPublish = diff;
-    if (inputMode === "pr" && prUrl) diffToPublish = prUrl;
-
     try {
       const { requestPublish } = await import("./api.js");
-      const issuesToPublish = result.issues
-        .filter((i) => {
-          const p = prepIssues[i.id];
-          return p ? p.selected : i.accepted;
-        })
-        .map((i) => {
-          const p = prepIssues[i.id];
-          if (!p) return i;
-          return {
-            ...i,
-            reason: p.editedReason,
-            ...(i.suggestion || p.editedSuggestion
-              ? {
-                  suggestion: {
-                    ...(i.suggestion ?? {}),
-                    description: p.editedSuggestion || "",
-                  },
-                }
-              : {}),
-            accepted: true,
-          };
-        });
-      await requestPublish(diffToPublish, issuesToPublish, {
-        ...(config as any),
-        ...resolveGitEnv(config, inputMode === "pr" ? prUrl.trim() : undefined),
+      const outcome = await requestPublish(target, sent, result.reviewDigest, {
+        ...gitEnvFor(config, language, target),
       });
-      setPublishSuccess(true);
-      setTimeout(() => setPublishSuccess(false), 5000);
-    } catch (e: any) {
-      setError(e.message);
+      setPrepIssues(prev => settle(prev, sent, outcome));
+      const failed = sent.length - outcome.publishedIds.length - outcome.skippedIds.length;
+      setDelivery(`${outcome.publishedIds.length} published · ${outcome.skippedIds.length} duplicates · ${failed} failed` +
+        (outcome.summaryError ? " · Summary failed: " + outcome.summaryError : ""));
+      setPublishSuccess(!failed && !outcome.summaryError && outcome.publishedIds.length > 0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Publication unconfirmed");
     } finally {
       setPublishing(false);
     }
@@ -525,37 +519,34 @@ export function ReviewView({
     setEstimate(null);
     setResult(null);
 
-    let diffToEstimate = diff;
-
-    if (inputMode === "pr") {
-      if (!prUrl.trim()) {
-        setError("Please enter a valid Merge Request or Pull Request URL.");
-        setEstimating(false);
-        return;
-      }
-      diffToEstimate = prUrl.trim();
-    } else if (inputMode !== "diff") {
-      setError(
-        "Estimation is currently supported for Raw Diff and PR/MR URL inputs.",
-      );
-      setEstimating(false);
-      return;
-    }
-
     try {
+      const diffToEstimate = await inputDiff();
       const envOverrides = buildEnvOverrides(
         config,
         language,
         inputMode === "pr" ? prUrl.trim() : undefined,
       );
 
-      const res = await requestEstimate(diffToEstimate, envOverrides, associatedProject?.id);
+      let projectId: string | undefined;
+      if (inputMode === "pr") {
+        try {
+          const { findOrCreateProjectFromUrl } = await import("./api.js");
+          const resolved = await findOrCreateProjectFromUrl(prUrl.trim(), undefined, gitEnvFor(config, language, prUrl.trim()));
+          if (currentInputRef.current !== inputIdentity) return;
+          projectId = resolved.project.id;
+          setAssociatedProject(resolved.project);
+          setAssociatedMr(resolved.mergeRequest ?? null);
+        } catch {
+          // Estimate the URL without a project if it could not be associated.
+        }
+      }
+      if (currentInputRef.current !== inputIdentity) return;
+      const res = await requestEstimate(diffToEstimate, envOverrides, projectId);
+      if (currentInputRef.current !== inputIdentity) return;
+      estimateKeyRef.current = inputKey;
       // Keep the user's manual unticks across a re-estimate: only specialists
       // that were already listed and are now unticked stay off.
-      const known = new Set([
-        ...(prevEstimate?.agents ?? []),
-        ...(prevEstimate?.skipped ?? []),
-      ]);
+      const known = new Set(prevEstimate?.agents ?? []);
       const untickedByUser = new Set(
         [...known].filter((a) => !prevSelected.has(a)),
       );
@@ -564,7 +555,7 @@ export function ReviewView({
         new Set(res.agents.filter((a) => !untickedByUser.has(a))),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "estimation failed");
+      if (currentInputRef.current === inputIdentity) setError(e instanceof Error ? e.message : "estimation failed");
     } finally {
       setEstimating(false);
     }
@@ -572,6 +563,8 @@ export function ReviewView({
 
   async function onReview(): Promise<void> {
     setLoadedFromHistory(null);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     setError(null);
     setResult(null);
@@ -594,6 +587,7 @@ export function ReviewView({
         const auto = await findOrCreateProjectFromUrl(prUrl.trim(), undefined, gitEnvFor(config, language, prUrl.trim()));
         autoProjectId = auto.project.id;
         autoMergeRequestId = auto.mergeRequest?.id;
+        if (currentInputRef.current !== inputIdentity) { setLoading(false); return; }
         setAssociatedProject(auto.project);
         if (auto.mergeRequest) setAssociatedMr(auto.mergeRequest);
       } catch (err) {
@@ -601,45 +595,10 @@ export function ReviewView({
       }
     }
 
-    if (inputMode === "zip") {
-      if (!zipFile) {
-        setError("Please select a ZIP file to upload.");
-        setLoading(false);
-        return;
-      }
-      setError("ZIP file upload is not yet implemented in the backend.");
-      setLoading(false);
-      return;
-    }
-
-    if (inputMode === "path") {
-      if (!localPath) {
-        setError("Please select a local directory.");
-        setLoading(false);
-        return;
-      }
-      setError(
-        "Local directory processing is not yet implemented in the backend.",
-      );
-      setLoading(false);
-      return;
-    }
-
-    if (inputMode === "repo") {
-      if (!repoUrl.trim()) {
-        setError("Please enter a valid Git Repository URL.");
-        setLoading(false);
-        return;
-      }
-      setError("Git repository cloning is not yet implemented in the backend.");
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
+    if (controller.signal.aborted) return;
     try {
+      diffToReview = await inputDiff();
+      if (controller.signal.aborted || currentInputRef.current !== inputIdentity) return;
       const envOverrides = buildEnvOverrides(
         config,
         language,
@@ -650,13 +609,14 @@ export function ReviewView({
         diffToReview,
         threshold,
         envOverrides,
-        rulesOnly ? [] : Array.from(selectedAgents),
+        rulesOnly ? [] : estimate && estimateKeyRef.current === inputKey ? Array.from(selectedAgents) : undefined,
         controller.signal,
         autoProjectId,
         autoMergeRequestId,
-        associatedProject?.customInstructions,
-        associatedProject?.name,
+        inputMode === "pr" ? associatedProject?.customInstructions : undefined,
+        inputMode === "pr" ? associatedProject?.name : undefined,
       );
+      if (controller.signal.aborted || currentInputRef.current !== inputIdentity) return;
       setResult(res);
       if (res.project) setAssociatedProject(res.project);
       if (res.mergeRequest) setAssociatedMr(res.mergeRequest);
@@ -688,14 +648,17 @@ export function ReviewView({
         console.warn("Failed to save to history", e);
       }
     } catch (e: any) {
+      if (currentInputRef.current !== inputIdentity) return;
       if (e?.name === "AbortError" || controller.signal.aborted) {
         setError("Review process cancelled.");
       } else {
         setError(e instanceof Error ? e.message : "review failed");
       }
     } finally {
-      setLoading(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   }
 
@@ -901,6 +864,12 @@ export function ReviewView({
           </label>
         </div>
 
+        {["path", "zip", "repo"].includes(inputMode) && (
+          <p>Estimation and review send up to 500 supported files (2 MB total) to the server. Check for secrets first.
+            {inputMode === "repo" && " Use the default branch of a public GitHub.com or GitLab.com repository."}
+            {inputMode === "zip" && " ZIP limit: 20 MB."}
+          </p>
+        )}
         {inputMode === "diff" && (
           <div className="form-group" style={{ marginBottom: "1.25rem" }}>
             <label>Unified Diff Content</label>
@@ -1163,13 +1132,10 @@ export function ReviewView({
                 directory=""
                 multiple
                 onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    setLocalPath(
-                      `Selected ${e.target.files.length} files from directory`,
-                    );
-                  } else {
-                    setLocalPath("");
-                  }
+                  const files = Array.from(e.target.files || []);
+                  setDirectoryFiles(files);
+                  setLocalPath(files[0]?.webkitRelativePath.split("/")[0] || "");
+
                 }}
                 style={{
                   width: "100%",
@@ -1289,7 +1255,7 @@ export function ReviewView({
             {!estimate ? (
               <button
                 onClick={() => void onEstimate()}
-                disabled={estimating || loading || !canEstimate}
+                disabled={publishing || estimating || loading || !canEstimate}
                 className="secondary-button"
                 style={{
                   minWidth: "150px",
@@ -1303,7 +1269,7 @@ export function ReviewView({
             ) : (
               <button
                 onClick={() => void onEstimate()}
-                disabled={estimating || loading || !canEstimate}
+                disabled={publishing || estimating || loading || !canEstimate}
                 className="secondary-button"
                 style={{
                   minWidth: "130px",
@@ -1318,7 +1284,7 @@ export function ReviewView({
 
             <button
               onClick={() => void onReview()}
-              disabled={loading || estimating || isOverBudget || !isInputValid}
+              disabled={publishing || loading || estimating || isOverBudget || !isInputValid}
               style={{
                 minWidth: "150px",
                 opacity: isOverBudget ? 0.5 : 1,
@@ -2292,8 +2258,8 @@ export function ReviewView({
               >
                 {canPublish && (
                   <button
-                    onClick={onPublish}
-                    disabled={publishing}
+                    onClick={() => void onPublish()}
+                    disabled={publishing || !pending.length || !result.reviewDigest}
                     style={{
                       padding: "0.75rem 1.5rem",
                       background: "var(--accent)",
@@ -2317,6 +2283,7 @@ export function ReviewView({
                     You must use a Merge Request URL to publish directly.
                   </span>
                 )}
+                {delivery && <p role="status">{delivery}</p>}
                 {publishSuccess && (
                   <span
                     style={{
@@ -2377,8 +2344,8 @@ export function ReviewView({
               >
                 {canPublish && (
                   <button
-                    onClick={onPublish}
-                    disabled={publishing}
+                    onClick={() => void onPublish()}
+                    disabled={publishing || !pending.length || !result.reviewDigest}
                     style={{
                       padding: "0.75rem 1.5rem",
                       background: "var(--accent)",
@@ -2392,28 +2359,12 @@ export function ReviewView({
                     {publishing ? "Publishing..." : "Publish to Merge Request"}
                   </button>
                 )}
-                {canApply && (
-                  <button
-                    onClick={onApplyLocal}
-                    disabled={applying}
-                    style={{
-                      padding: "0.75rem 1.5rem",
-                      background: "var(--low)",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "8px",
-                      fontWeight: 600,
-                      cursor: applying ? "wait" : "pointer",
-                    }}
-                  >
-                    {applying ? "Applying..." : "Apply to Local Files"}
-                  </button>
-                )}
-                {inputMode !== "pr" && inputMode !== "path" && (
+                {inputMode !== "pr" && (
                   <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
-                    Requires MR URL or Local Path input mode.
+                    Requires MR URL input mode.
                   </span>
                 )}
+                {delivery && <p role="status">{delivery}</p>}
                 {publishSuccess && (
                   <span
                     style={{
@@ -2425,17 +2376,7 @@ export function ReviewView({
                     ✓ Published Successfully!
                   </span>
                 )}
-                {applySuccess && (
-                  <span
-                    style={{
-                      fontSize: "0.85rem",
-                      color: "var(--low)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    ✓ Applied to Local Files!
-                  </span>
-                )}
+
               </div>
             </div>
           )}
@@ -2451,29 +2392,13 @@ export function ReviewView({
                 }}
               >
                 Review and edit comments before publishing them to your Merge
-                Request. Uncheck items to skip them.
+                Request. Filters only change what you see. Publishing includes all checked findings, even hidden ones.
               </p>
               {(() => {
                 const all = result.issues.filter((i) => prepIssues[i.id] !== undefined);
                 const ids = all.map((i) => i.id);
                 const selected = all.filter((i) => prepIssues[i.id]!.selected);
                 const count = selected.length;
-                const setAll = (sel: boolean): void =>
-                  setPrepIssues((prev) => {
-                    const next = { ...prev };
-                    for (const id of ids) next[id] = { ...next[id]!, selected: sel };
-                    return next;
-                  });
-                const btn = (active: boolean): React.CSSProperties => ({
-                  padding: "0.4rem 0.9rem",
-                  borderRadius: 6,
-                  border: "1px solid var(--border)",
-                  background: active ? "var(--accent)" : "transparent",
-                  color: active ? "white" : "var(--text)",
-                  fontSize: "0.85rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                });
                 const mr = result.mergeRequest || associatedMr;
                 const rawMrUrl = mr?.url || (inputMode === "pr" ? prUrl.trim() : "");
                 // Only http(s): a typed "javascript:..." URL must never become a clickable href.
@@ -2563,50 +2488,42 @@ export function ReviewView({
                       {stat("Avg confidence", `${avgConf}%`)}
                     </div>
 
-                    <div dir="ltr" style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                      <button onClick={() => setAll(true)} style={btn(count === ids.length && ids.length > 0)}>
-                        ☑ Select all
-                      </button>
-                      <button onClick={() => setAll(false)} style={btn(count === 0)}>
-                        ☐ Select none
-                      </button>
-                      <span style={{ fontSize: "0.8rem", color: "var(--muted)", marginInlineStart: "0.5rem" }}>
-                        Only checked findings are published.
-                      </span>
-                    </div>
                   </div>
                 );
               })()}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "1rem",
-                  marginBottom: "2rem",
-                }}
-              >
-                {result.issues
-                  .filter((i) => prepIssues[i.id] !== undefined)
-                  .map((issue) => (
+              {inputMode === "pr" && !result.reviewDigest && <p role="alert">Run a fresh review to publish this saved report.</p>}
+              <CommentControls key={draftKey} issues={result.issues} drafts={prepIssues}
+                threshold={threshold} busy={publishing}
+                onSelect={(ids, selected) => setPrepIssues(prev => {
+                  const next = { ...prev };
+                  for (const id of ids) if (prev[id]?.status !== "rejected") next[id] = patchDraft(prev[id]!, { selected });
+                  return next;
+                })}
+                onReset={() => setPrepIssues(prev => Object.fromEntries(Object.entries(prev).map(([id,d]) =>
+                  [id, d.status ? d : { ...d, manual: false }])))}
+                onRetry={() => void onPublish(true)}>
+                {visible => <fieldset disabled={publishing} style={{display:"grid",gap:"1rem",border:0,padding:0,minWidth:0}}>
+                  {visible.map((issue) => (
                     <PublishIssueCard
                       canCommit={canCommit}
                       key={issue.id}
+                      threshold={threshold}
                       issue={issue}
                       prep={prepIssues[issue.id]!}
                       onChange={(patch) =>
                         setPrepIssues((prev) => ({
                           ...prev,
-                          [issue.id]: { ...prev[issue.id]!, ...patch },
+                          [issue.id]: patchDraft(prev[issue.id]!, patch),
                         }))
                       }
                       language={language}
-                      projectId={associatedProject?.id}
+                      projectId={result.project?.id}
                       onRulesUpdated={(update) =>
                         setAssociatedProject((p) => (p ? { ...p, ...update } : p))
                       }
                       fileUrl={codeLinks[`${issue.location.file}|${issue.location.line ?? ""}`]}
                       snippetError={snippetErrors[issue.location.file] ?? snippetErrors["*"]}
-                      prUrl={inputMode === "pr" ? prUrl.trim() : undefined}
+                      prUrl={inputMode === "pr" && matchesReview ? prUrl.trim() : undefined}
                       snippet={
                         codeSnippets[`${issue.location.file}|${issue.location.line ?? ""}`] ??
                         (inputMode === "diff"
@@ -2622,14 +2539,15 @@ export function ReviewView({
                       }
                     />
                   ))}
-              </div>
+                </fieldset>}
+              </CommentControls>
               <div
                 style={{ display: "flex", alignItems: "center", gap: "1rem" }}
               >
                 {canPublish && (
                   <button
-                    onClick={onPublish}
-                    disabled={publishing}
+                    onClick={() => void onPublish()}
+                    disabled={publishing || !pending.length || !result.reviewDigest}
                     style={{
                       padding: "0.75rem 1.5rem",
                       background: "var(--accent)",
@@ -2653,6 +2571,7 @@ export function ReviewView({
                     You must use a Merge Request URL to publish.
                   </span>
                 )}
+                {delivery && <p role="status">{delivery}</p>}
                 {publishSuccess && (
                   <span
                     style={{
