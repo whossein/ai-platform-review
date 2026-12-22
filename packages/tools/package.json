@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@ai-review/core": "*",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
